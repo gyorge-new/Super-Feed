@@ -30,11 +30,17 @@ class SvgProvider(QQuickImageProvider):
             "SECONDARY": params.get("secondary", ["#000000"])[0]
         }
 
+        print("Arquivo:", svg_path)
+        print("Existe:", svg_path.is_file())
+        print("Cores:", colors)
+
+
         for color in colors.values():
             if not QColor(color).isValid():
                 return QImage()
 
         svg = svg_path.read_text(encoding="utf-8")
+        print("SVG:", svg)
 
         for name, color in colors.items():
             svg = svg.replace(f"#{name}", color)

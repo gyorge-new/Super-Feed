@@ -21,6 +21,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             spacing: 0
             Rectangle {
+                id: sidebar
                 Layout.preferredWidth: window.sidebarWidth
                 Layout.minimumWidth: 150
                 Layout.fillHeight: true
@@ -32,7 +33,6 @@ ApplicationWindow {
                     anchors.leftMargin: window.width < 700 ? 10 : 16
                     anchors.rightMargin: window.width < 700 ? 10 : 16
                     anchors.fill: parent
-                    //anchors.margins: 
                     spacing: 10
                     RowLayout {
                         Layout.fillHeight: true
@@ -408,13 +408,7 @@ ApplicationWindow {
                                 radius: 8
                                 color: palette.window
                                 border.color: palette.mid
-                                layer.enabled: true
-                                layer.effect: MultiEffect {
-                                    shadowEnabled: true
-                                    shadowColor: "#66000000"
-                                    shadowBlur: 0.35
-                                    shadowVerticalOffset: 3
-                                }
+                                border.width: 1
                             }
                         }
                     }
@@ -425,6 +419,82 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.preferredHeight: 48
             color: palette.window
+            RowLayout{
+                spacing: 0
+                anchors.fill: parent
+                RowLayout {
+                    Layout.preferredWidth: sidebar.width
+                }
+                RowLayout{
+                    Layout.fillHeight: true
+                    Layout.preferredWidth: window.width -sidebar.width
+                    Item {
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        Image {
+                            id: img
+                            anchors.fill: parent
+                            source: articleBar[0]
+                            fillMode: Image.PreserveAspectCrop
+                            visible: false
+                        }
+                        Item {
+                            id: mask
+                            anchors.fill: parent
+                            layer.enabled: true
+                            layer.samples: 16
+                            visible: false
+
+                            Rectangle {
+                                anchors.fill: parent
+                                radius: width / 2
+                                color: "white"
+                            }
+                        }
+                        MultiEffect {
+                            anchors.fill: img
+                            source: img
+                            maskEnabled: true
+                            maskSource: mask
+
+                            maskThresholdMin: 0.5
+                            maskSpreadAtMin: 1.0
+                        }
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        Layout.margins: 4
+                        text: articleBar[1]
+                        color: palette.text
+                        font.pixelSize: window.width < 700 ? 14 : 16
+                        font.bold: articleDelegate.read === 0
+                        wrapMode: Text.Wrap
+                        maximumLineCount: 1
+                        elide: Text.ElideRight
+                    }
+                    SvgIcon {
+                        svgName: "star.svg"
+                        secondaryColor: palette.text
+                        isNone:1
+                    }
+                    SvgIcon {
+                        svgName: "completed.svg"
+                        primaryColor: palette.text
+                        secondaryColor: "transparent"
+                    }
+                    SvgIcon {
+                        svgName: "copy_link.svg"
+                        primaryColor: palette.text
+                        secondaryColor: "transparent"
+                    }
+                    SvgIcon {
+                        svgName: "open_link.svg"
+                        primaryColor: palette.text
+                        secondaryColor: "transparent"
+                    }
+                }
+            }
         }
     }
 }
