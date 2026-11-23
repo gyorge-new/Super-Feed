@@ -13,6 +13,8 @@ ApplicationWindow {
     property var barState: false
     property var articleBar: []
     readonly property int sidebarWidth: Math.max(170, Math.min(260, width * 0.25))
+    property bool readFilter: false
+    property bool noreadFilter: false
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -124,6 +126,7 @@ ApplicationWindow {
                                     categoriesList.selectedCategory = -1
                                     categoriesList.selectedFeed = index
                                     articlesGrid.articleSelected = -1
+                                    barState = false
                                     switch (modelData.mode) {
                                         case "all":
                                             Articles.updateArticles(1, 1)
@@ -251,6 +254,7 @@ ApplicationWindow {
                                             categoriesList.selectedCategory = feedsList.parent.categoryIndex
                                             categoriesList.selectedFeed = index
                                             articlesGrid.articleSelected = -1
+                                            barState = false
                                             Articles.updateArticles("articles.feed_id", `${feedId}`)
                                         }
                                     }
@@ -268,11 +272,25 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: palette.base
+                ScrollBar {
+                    id: verticalScroll
+                    orientation: Qt.Vertical
+                    size: articlesGrid.visibleArea.heightRatio
+                    position: articlesGrid.visibleArea.yPosition
+                    width: 8
+
+                    Layout.fillHeight: true
+
+                    onPositionChanged: {
+                        if (pressed)
+                            articlesGrid.contentY = position * articlesGrid.contentHeight
+                    }
+                }
                 GridView {
-                    anchors.topMargin: window.width < 700 ? 10 : 16
-                    anchors.rightMargin: window.width < 700 ? 10 : 16
-                    anchors.leftMargin: window.width < 700 ? 10 : 16
                     id: articlesGrid
+                    anchors.topMargin: window.width < 700 ? 10 : 16
+                    anchors.leftMargin: window.width < 700 ? 10 : 16
+                    anchors.rightMargin: scroll.width
                     anchors.fill: parent
                     clip: true
                     model: Articles
@@ -280,7 +298,6 @@ ApplicationWindow {
                     property int columns: Math.max(1, Math.floor(width / 245))
                     cellWidth: width / columns
                     cellHeight: Math.max(270, Math.min(330, cellWidth * 0.92))
-                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
                     delegate: Rectangle {
                         id: articleDelegate
                         required property string title
@@ -365,9 +382,11 @@ ApplicationWindow {
                                 if (mouse.button === Qt.LeftButton) {
                                     if (barState === article_id) {
                                         barState = false
+                                        articlesGrid.articleSelected = -1
                                     } else {
                                         barState = article_id
-                                        articleBar = [icon_url, title]
+                                        articleBar = [icon_url, title, url, article_id, read, starred]
+                                        articlesGrid.articleSelected = index
                                     }
                                 } else if (mouse.button === Qt.RightButton) {
                                     articleMenu.popup(mouse.x, mouse.y)
@@ -424,6 +443,87 @@ ApplicationWindow {
                 anchors.fill: parent
                 RowLayout {
                     Layout.preferredWidth: sidebar.width
+                    SvgIcon {
+                        id: readOnly
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        Layout.alignment: Qt.AlignCenter
+                        imgMargins: 6
+                        svgName: "read.svg"
+                        primaryColor: palette.text
+                        secondaryColor: "transparent"
+                        visible: barState
+                        bgColor: readFilter ? palette.highlight : palette.window
+                        ToolTip {
+                            visible: readOnlyMouse.containsMouse
+                            text: "Filtrar somente os lidos"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: readOnlyMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                readFilter = true
+                                noreadFilter = false
+                            }
+                        }
+                    }
+                    SvgIcon {
+                        id: noreadOnly
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        Layout.alignment: Qt.AlignCenter
+                        imgMargins: 6
+                        svgName: "noread.svg"
+                        primaryColor: palette.text
+                        secondaryColor: "transparent"
+                        visible: barState
+                        bgColor: noreadFilter ? palette.highlight : palette.window
+                        ToolTip {
+                            visible: noreadOnlyMouse.containsMouse
+                            text: "Filtrar somente os não lidos"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: noreadOnlyMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                noreadFilter = true
+                                readFilter = false
+                            }
+                        }
+                    }
+                    SvgIcon {
+                        id: clearFilter
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        Layout.alignment: Qt.AlignCenter
+                        imgMargins: 6
+                        svgName: "clear_filter.svg"
+                        primaryColor: palette.text
+                        secondaryColor: "transparent"
+                        visible: barState
+                        bgColor: !noreadFilter && !readFilter ? palette.highlight : palette.window
+                        ToolTip {
+                            visible: clearFilterMouse.containsMouse
+                            text: "Nenhum filtro"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: clearFilterMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                noreadFilter = false
+                                readFilter = false
+                            }
+                        }
+                    }
                 }
                 RowLayout{
                     Layout.fillHeight: true
@@ -432,6 +532,7 @@ ApplicationWindow {
                         Layout.fillHeight: true
                         Layout.preferredWidth: height
                         Layout.margins: 4
+                        visible: barState
                         Image {
                             id: img
                             anchors.fill: parent
@@ -468,30 +569,132 @@ ApplicationWindow {
                         text: articleBar[1]
                         color: palette.text
                         font.pixelSize: window.width < 700 ? 14 : 16
-                        font.bold: articleDelegate.read === 0
+                        font.bold: articleBar[4]==0
                         wrapMode: Text.Wrap
                         maximumLineCount: 1
                         elide: Text.ElideRight
+                        visible: barState
                     }
                     SvgIcon {
+                        id: starred
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        imgMargins: 6
                         svgName: "star.svg"
+                        primaryColor: palette.text
                         secondaryColor: palette.text
-                        isNone:1
+                        isNone: articleBar[5]==0? 1 : 2
+                        visible: barState
+                        bgColor: starredMouse.containsMouse ? palette.base : "transparent"
+                        ToolTip {
+                            visible: starredMouse.containsMouse
+                            text: articleBar[5]==0? "Marcar como favorito" : "Desmarcar favorito"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: starredMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                let newState = articleBar[5] === 1 ? 0 : 1
+                                Articles.setStarred(articleBar[3], newState)
+                                let updated = articleBar.slice()
+                                updated[5] = newState
+                                articleBar = updated
+                            }
+                        }
                     }
                     SvgIcon {
-                        svgName: "completed.svg"
+                        id: read
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        imgMargins: 6
+                        svgName: articleBar[4]==0? "read.svg" : "noread.svg"
                         primaryColor: palette.text
                         secondaryColor: "transparent"
+                        visible: barState
+                        bgColor: readMouse.containsMouse ? palette.base : "transparent"
+                        ToolTip {
+                            visible: readMouse.containsMouse
+                            text: articleBar[4]==0? "Marcar como lido" : "Marcar como não lido"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: readMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                let newState = articleBar[4] === 1 ? 0 : 1
+                                Articles.setRead(articleBar[3], newState)
+                                let updated = articleBar.slice()
+                                updated[4] = newState
+                                articleBar = updated
+                            }
+                        }
                     }
                     SvgIcon {
-                        svgName: "copy_link.svg"
+                        id: copyLink
+                        property bool temporaryIcon: false
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        imgMargins: 6
+                        svgName: temporaryIcon? "completed.svg" : "copy_link.svg"
                         primaryColor: palette.text
                         secondaryColor: "transparent"
+                        visible: barState
+                        bgColor: copyLinkMouse.containsMouse ? palette.base : "transparent"
+                        ToolTip {
+                            visible: copyLinkMouse.containsMouse
+                            text: "Copiar link do artigo"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: copyLinkMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                Articles.copyLink(articleBar[2])
+                                copyLink.temporaryIcon = true
+                                resetTimer.restart()
+                            }
+                        }
+                        Timer {
+                            id: resetTimer
+                            interval: 1500
+                            repeat: false
+                            onTriggered: copyLink.temporaryIcon = false
+                        }
                     }
                     SvgIcon {
+                        id: openLink
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        imgMargins: 6
                         svgName: "open_link.svg"
                         primaryColor: palette.text
                         secondaryColor: "transparent"
+                        visible: barState
+                        bgColor: openLinkMouse.containsMouse ? palette.base : "transparent"
+                        ToolTip {
+                            visible: openLinkMouse.containsMouse
+                            text: "Abrir artigo no navegador"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: openLinkMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                Qt.openUrlExternally(articleBar[2])
+                                Articles.setRead(articleBar[3], 1)
+                                FeedLabels.refreshUnread()
+                                articleBar[3] = 1
+                            }
+                        }
                     }
                 }
             }
