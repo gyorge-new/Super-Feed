@@ -10,13 +10,15 @@ from PySide6.QtCore import (
 )
 from PySide6.QtWidgets import QApplication
 from PySide6.QtQml import QQmlApplicationEngine
-from codes.db import Database
 from datetime import datetime
 import unicodedata
 import re
 from pathlib import Path
 
 from codes.svg_provider import SvgProvider
+from codes.feed_discovery import discover_feed
+from codes.db import Database
+from codes.feeder import process_feed
 
 def format_date(iso_date: str, relative: bool = True) -> str:
     date = datetime.fromisoformat(iso_date.replace("Z", "+00:00"))
@@ -175,6 +177,18 @@ class FeedLabels(QAbstractListModel):
                 )
         return allUnread
 
+    @Slot(str)
+    def newCategory(self, name):
+        with Database("rss.db") as db:
+            db.upsert_category(name)
+            db.commit()
+
+    @Slot(str)
+    def rmCategory(self, name):
+        with Database("rss.db") as db:
+            db.upsert_category(name)
+            db.commit()
+
     def rowCount(self, parent=QModelIndex()):
         return len(self.categories)
 
@@ -229,6 +243,12 @@ class Articles(QAbstractListModel):
                 idx = self.index(row, 0)
                 self.dataChanged.emit(idx, idx, [role])
                 break
+
+    @Slot(int,str,str)
+    def setFeedRead(self, value, columnforfeed, feedid):
+        with Database("rss.db") as db:
+            db.update_value("articles", "read", value, columnforfeed, feedid)
+            db.commit()
 
     @Slot(str, bool)
     def setRead(self, article_id, value):

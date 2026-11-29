@@ -63,7 +63,7 @@ ApplicationWindow {
                         ToolButton {
                             ToolTip.text: "Adicionar categoria"
                             ToolTip.visible: hovered
-                            onClicked: addCategory.open()
+                            onClicked: categoryDialog.open()
 
                             contentItem: SvgIcon {
                                 svgName: "add_category.svg"
@@ -76,10 +76,7 @@ ApplicationWindow {
                         ToolButton {
                             ToolTip.text: "Adicionar feed"
                             ToolTip.visible: hovered
-                            onClicked: {
-                                addFeedDialog.categoryId = 1
-                                addFeedDialog.open()
-                            }
+                            onClicked: feedDialog.open()
                             contentItem: SvgIcon {
                                 svgName: "add_feed.svg"
                                 primaryColor: palette.text
@@ -135,6 +132,7 @@ ApplicationWindow {
                                 id: fixedMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
+                                acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 onClicked: function(mouse) {
                                     if (mouse.button === Qt.LeftButton) {
                                         categoriesList.selectedCategory = -1
@@ -159,16 +157,10 @@ ApplicationWindow {
                                 padding: 5
                                 popupType: Popup.Item
                                 Action {
-                                    text: "Marcar tudo como lido"
+                                    text: "Marcar todos os artigos como lido"
                                     onTriggered: {
-                                        Articles.setRead(articleDelegate.article_id, articleDelegate.read === 0)
-                                        allUnread = FeedLabels.refreshUnread()
-                                    }
-                                }
-                                Action {
-                                    text: "Marcar tudo como não lido"
-                                    onTriggered: {
-                                        Articles.setStarred(articleDelegate.article_id, articleDelegate.starred === 0)
+                                        Articles.setFeedRead(1,1,1)
+                                        updateArticlesQML("manter","manter","manter")
                                         allUnread = FeedLabels.refreshUnread()
                                     }
                                 }
@@ -182,13 +174,13 @@ ApplicationWindow {
                                     }
                                     background: Rectangle {
                                         radius: 5
-                                        color: menuItem.highlighted ? palette.highlight : palette.window
+                                        color: menuItem.highlighted ? palette.highlight : palette.base
                                     }
                                 }
                                 background: Rectangle {
                                     implicitWidth: 210
                                     radius: 8
-                                    color: palette.window
+                                    color: palette.base
                                     border.color: palette.mid
                                     border.width: 1
                                 }
@@ -435,6 +427,9 @@ ApplicationWindow {
                                     }
                                 } else if (mouse.button === Qt.RightButton) {
                                     articleMenu.popup(mouse.x, mouse.y)
+                                    barState = article_id
+                                    articleBar = [icon_url, title, url, article_id, read, starred]
+                                    articlesGrid.articleSelected = index
                                 }
                             }
                         }
@@ -777,6 +772,83 @@ ApplicationWindow {
                                 articleBar[3] = 1
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+    Dialog {
+        id: categoryDialog
+        title: "Adicionar categoria"
+        modal: true
+        anchors.centerIn: parent
+        width: 400
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                text: "Insira o nome da nova categoria:"
+            }
+            TextField {
+                id: categoryName
+                Layout.fillWidth: true
+                placeholderText: "Notícias, Youtube, etc"
+                inputMethodHints: Qt.ImhUrlCharactersOnly
+                onAccepted: convertButton.clicked()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item {
+                    Layout.fillWidth: true
+                }
+                Button {
+                    text: "Cancelar"
+                    onClicked: categoryDialog.close()
+                }
+                Button {
+                    text: "Criar"
+                    highlighted: true
+
+                    onClicked: {
+                    }
+                }
+            }
+        }
+    }
+    Dialog {
+        id: feedDialog
+        title: "Adicionar feed"
+        modal: true
+        anchors.centerIn: parent
+        width: 400
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label {
+                text: "Insira o endereço do site ou canal:"
+            }
+            TextField {
+                id: categoryName
+                Layout.fillWidth: true
+                placeholderText: "exemplo.com ou youtube.com/@canalDoETI"
+                inputMethodHints: Qt.ImhUrlCharactersOnly
+                onAccepted: convertButton.clicked()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item {
+                    Layout.fillWidth: true
+                }
+                Button {
+                    text: "Cancelar"
+                    onClicked: feedDialog.close()
+                }
+                Button {
+                    text: "Adicionar"
+                    highlighted: true
+
+                    onClicked: {
+
                     }
                 }
             }

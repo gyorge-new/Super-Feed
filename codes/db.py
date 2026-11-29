@@ -57,6 +57,15 @@ class Database:
         )
 
         return category_id
+    
+    def rm_category(self, label: str):
+        self.conn.execute(
+            """
+                DELETE FROM categories
+                WHERE label = ?;
+            """,
+            (label),
+        )
 
     def upsert_feed(
         self,
@@ -322,6 +331,7 @@ class Database:
             """
             DELETE FROM articles
             WHERE published_at <= ?
+            AND starred = 0
             """,
             (data_iso,),
         )

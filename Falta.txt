@@ -1,0 +1,3 @@
+Botoes de adicionar categoria feed e atualizar feeds
+no botão de feed ele deve ser adicionado junto a uma categoria
+feeds sem categoria devem ir pra uma categoria padrão, categoria imaginaria ja que não vai existir no sql
