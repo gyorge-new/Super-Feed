@@ -148,7 +148,7 @@ class FeedLabels(QAbstractListModel):
             category["feeds"] = FeedModel(category["feeds"],unread_rows)
             self.categories.append(category)
 
-    @Slot()
+    @Slot(result=int)
     def refreshUnread(self):
         with Database("rss.db") as db:
             unread_rows = db.get_unread_count_by_feed()
@@ -157,6 +157,11 @@ class FeedLabels(QAbstractListModel):
             row["feed_id"]: row["unread_count"]
             for row in unread_rows
         }
+
+        allUnread=0
+        for f in unread:
+            allUnread += unread[f]
+        print(allUnread)
 
         for category in self.categories:
             model = category["feeds"]
@@ -168,6 +173,7 @@ class FeedLabels(QAbstractListModel):
                     model.index(model.rowCount() - 1, 0),
                     [Qt.UserRole + 3]
                 )
+        return allUnread
 
     def rowCount(self, parent=QModelIndex()):
         return len(self.categories)
@@ -246,14 +252,23 @@ class Articles(QAbstractListModel):
     def copyLink(self, url):
         QApplication.clipboard().setText(url)
 
-    @Slot(str, str)
-    def updateArticles(self, where, like):
+    @Slot(str, str, list)
+    def updateArticles(self, where, like, filtrosRaw):
+
+        filtros=""
+        if filtrosRaw[0] == True:
+            filtros+="AND articles.read LIKE 0 "
+        if filtrosRaw[1] == True:
+            filtros+="AND articles.read LIKE 1 "
+        if filtrosRaw[2] == True:
+            filtros+="AND articles.starred LIKE 1 "
+
         with Database("rss.db") as db:
             db.init_db()
             table = db.get_table(
                 table="articles",
                 columns="feeds.label, feeds.icon_url, articles.*",
-                plus=f"INNER JOIN feeds ON articles.feed_id = feeds.feed_id WHERE {where} LIKE '{like}' ORDER BY published_at DESC"
+                plus=f"INNER JOIN feeds ON articles.feed_id = feeds.feed_id WHERE {where} LIKE '{like}' {filtros} ORDER BY published_at DESC "
             )
 
         self.beginResetModel()

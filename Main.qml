@@ -15,6 +15,19 @@ ApplicationWindow {
     readonly property int sidebarWidth: Math.max(170, Math.min(260, width * 0.25))
     property bool readFilter: false
     property bool noreadFilter: false
+    property bool starredFilter: false
+    property int allUnread: 0
+    property var udfunc: [1, 1, [readFilter,noreadFilter,starredFilter]]
+    function updateArticlesQML(...parm) {
+        let newerParm = [...udfunc]
+        for (let i = 0; i < parm.length; i++) {
+            if (parm[i] !== "manter") {
+                newerParm[i] = parm[i]
+            }
+        }
+        udfunc = newerParm
+        Articles.updateArticles(...udfunc)
+    }
     ColumnLayout {
         anchors.fill: parent
         spacing: 0
@@ -94,7 +107,7 @@ ApplicationWindow {
                         Layout.preferredHeight: modelSchema.length * 38
                         interactive: false
                         property var modelSchema: [
-                            { label: "Todos os artigos", mode: "all" },
+                            { label: "Todos os artigos"+(allUnread > 0 ? " (" + allUnread + ")" : ""), mode: "all" },
                             { label: "Favoritos", mode: "starred" }
                         ]
                         model: modelSchema
@@ -122,19 +135,62 @@ ApplicationWindow {
                                 id: fixedMouse
                                 anchors.fill: parent
                                 hoverEnabled: true
-                                onClicked: {
-                                    categoriesList.selectedCategory = -1
-                                    categoriesList.selectedFeed = index
-                                    articlesGrid.articleSelected = -1
-                                    barState = false
-                                    switch (modelData.mode) {
-                                        case "all":
-                                            Articles.updateArticles(1, 1)
-                                            break
-                                        case "starred":
-                                            Articles.updateArticles("articles.starred", 1)
-                                            break
+                                onClicked: function(mouse) {
+                                    if (mouse.button === Qt.LeftButton) {
+                                        categoriesList.selectedCategory = -1
+                                        categoriesList.selectedFeed = index
+                                        articlesGrid.articleSelected = -1
+                                        barState = false
+                                        switch (modelData.mode) {
+                                            case "all":
+                                                updateArticlesQML(1, 1, "manter")
+                                                break
+                                            case "starred":
+                                                updateArticlesQML("articles.starred", 1, "manter")
+                                                break
+                                        }
+                                    } else if (mouse.button === Qt.RightButton) {
+                                        dFeedMenu.popup(mouse.x, mouse.y)
                                     }
+                                }
+                            }
+                            Menu {
+                                id: dFeedMenu
+                                padding: 5
+                                popupType: Popup.Item
+                                Action {
+                                    text: "Marcar tudo como lido"
+                                    onTriggered: {
+                                        Articles.setRead(articleDelegate.article_id, articleDelegate.read === 0)
+                                        allUnread = FeedLabels.refreshUnread()
+                                    }
+                                }
+                                Action {
+                                    text: "Marcar tudo como não lido"
+                                    onTriggered: {
+                                        Articles.setStarred(articleDelegate.article_id, articleDelegate.starred === 0)
+                                        allUnread = FeedLabels.refreshUnread()
+                                    }
+                                }
+                                delegate: MenuItem {
+                                    id: menuItem
+                                    contentItem: Text {
+                                        text: menuItem.text
+                                        color: palette.text
+                                        verticalAlignment: Text.AlignVCenter
+                                        leftPadding: 10
+                                    }
+                                    background: Rectangle {
+                                        radius: 5
+                                        color: menuItem.highlighted ? palette.highlight : palette.window
+                                    }
+                                }
+                                background: Rectangle {
+                                    implicitWidth: 210
+                                    radius: 8
+                                    color: palette.window
+                                    border.color: palette.mid
+                                    border.width: 1
                                 }
                             }
                         }
@@ -255,8 +311,11 @@ ApplicationWindow {
                                             categoriesList.selectedFeed = index
                                             articlesGrid.articleSelected = -1
                                             barState = false
-                                            Articles.updateArticles("articles.feed_id", `${feedId}`)
+                                            updateArticlesQML("articles.feed_id", `${feedId}`, "manter")
                                         }
+                                    }
+                                    Component.onCompleted: {
+                                        allUnread += unread
                                     }
                                 }
                                 Behavior on height {
@@ -272,20 +331,6 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 color: palette.base
-                ScrollBar {
-                    id: verticalScroll
-                    orientation: Qt.Vertical
-                    size: articlesGrid.visibleArea.heightRatio
-                    position: articlesGrid.visibleArea.yPosition
-                    width: 8
-
-                    Layout.fillHeight: true
-
-                    onPositionChanged: {
-                        if (pressed)
-                            articlesGrid.contentY = position * articlesGrid.contentHeight
-                    }
-                }
                 GridView {
                     id: articlesGrid
                     anchors.topMargin: window.width < 700 ? 10 : 16
@@ -399,15 +444,24 @@ ApplicationWindow {
                             popupType: Popup.Item
                             Action {
                                 text: articleDelegate.read === 0 ? "Marcar como lido" : "Marcar como não lido"
-                                onTriggered: Articles.setRead(articleDelegate.article_id, articleDelegate.read === 0)
+                                onTriggered: {
+                                    Articles.setRead(articleDelegate.article_id, articleDelegate.read === 0)
+                                    allUnread = FeedLabels.refreshUnread()
+                                }
                             }
                             Action {
                                 text: articleDelegate.starred === 0 ? "Adicionar aos favoritos" : "Remover dos favoritos"
-                                onTriggered: Articles.setStarred(articleDelegate.article_id, articleDelegate.starred === 0)
+                                onTriggered: {
+                                    Articles.setStarred(articleDelegate.article_id, articleDelegate.starred === 0)
+                                    allUnread = FeedLabels.refreshUnread()
+                                }
                             }
                             Action {
                                 text: "Copiar link"
-                                onTriggered: Articles.copyLink(articleDelegate.url)
+                                onTriggered: {
+                                    Articles.copyLink(articleDelegate.url)
+                                    allUnread = FeedLabels.refreshUnread()
+                                }
                             }
                             delegate: MenuItem {
                                 id: menuItem
@@ -453,8 +507,7 @@ ApplicationWindow {
                         svgName: "read.svg"
                         primaryColor: palette.text
                         secondaryColor: "transparent"
-                        visible: barState
-                        bgColor: readFilter ? palette.highlight : palette.window
+                        bgColor: readFilter ? palette.highlight : readOnlyMouse.containsMouse? palette.base : palette.window
                         ToolTip {
                             visible: readOnlyMouse.containsMouse
                             text: "Filtrar somente os lidos"
@@ -465,8 +518,9 @@ ApplicationWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             onClicked: {
-                                readFilter = true
+                                readFilter = !readFilter
                                 noreadFilter = false
+                                updateArticlesQML("manter","manter", [noreadFilter,readFilter,starredFilter])
                             }
                         }
                     }
@@ -480,8 +534,7 @@ ApplicationWindow {
                         svgName: "noread.svg"
                         primaryColor: palette.text
                         secondaryColor: "transparent"
-                        visible: barState
-                        bgColor: noreadFilter ? palette.highlight : palette.window
+                        bgColor: noreadFilter ? palette.highlight : noreadOnlyMouse.containsMouse? palette.base : palette.window
                         ToolTip {
                             visible: noreadOnlyMouse.containsMouse
                             text: "Filtrar somente os não lidos"
@@ -492,8 +545,35 @@ ApplicationWindow {
                             anchors.fill: parent
                             hoverEnabled: true
                             onClicked: {
-                                noreadFilter = true
+                                noreadFilter = !noreadFilter
                                 readFilter = false
+                                updateArticlesQML("manter","manter", [noreadFilter,readFilter,starredFilter])
+                            }
+                        }
+                    }
+                    SvgIcon {
+                        id: starredOnly
+                        Layout.fillHeight: true
+                        Layout.preferredWidth: height
+                        Layout.margins: 4
+                        Layout.alignment: Qt.AlignCenter
+                        imgMargins: 6
+                        svgName: "star.svg"
+                        primaryColor: palette.text
+                        secondaryColor: palette.text
+                        bgColor: starredFilter ? palette.highlight : starredOnlyMouse.containsMouse? palette.base : palette.window
+                        ToolTip {
+                            visible: starredOnlyMouse.containsMouse
+                            text: "Filtrar somente os favoritos"
+                            delay: 500
+                        }
+                        MouseArea {
+                            id: starredOnlyMouse
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            onClicked: {
+                                starredFilter = !starredFilter
+                                updateArticlesQML("manter","manter", [noreadFilter,readFilter,starredFilter])
                             }
                         }
                     }
@@ -507,11 +587,10 @@ ApplicationWindow {
                         svgName: "clear_filter.svg"
                         primaryColor: palette.text
                         secondaryColor: "transparent"
-                        visible: barState
-                        bgColor: !noreadFilter && !readFilter ? palette.highlight : palette.window
+                        bgColor: clearFilterMouse.containsMouse? palette.base : palette.window
                         ToolTip {
                             visible: clearFilterMouse.containsMouse
-                            text: "Nenhum filtro"
+                            text: "Limpar filtros"
                             delay: 500
                         }
                         MouseArea {
@@ -521,6 +600,8 @@ ApplicationWindow {
                             onClicked: {
                                 noreadFilter = false
                                 readFilter = false
+                                starredFilter = false
+                                updateArticlesQML("manter","manter", [noreadFilter,readFilter,starredFilter])
                             }
                         }
                     }
@@ -631,6 +712,7 @@ ApplicationWindow {
                                 let updated = articleBar.slice()
                                 updated[4] = newState
                                 articleBar = updated
+                                allUnread = FeedLabels.refreshUnread()
                             }
                         }
                     }
@@ -691,7 +773,7 @@ ApplicationWindow {
                             onClicked: {
                                 Qt.openUrlExternally(articleBar[2])
                                 Articles.setRead(articleBar[3], 1)
-                                FeedLabels.refreshUnread()
+                                allUnread = FeedLabels.refreshUnread()
                                 articleBar[3] = 1
                             }
                         }

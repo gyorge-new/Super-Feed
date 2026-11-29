@@ -359,7 +359,6 @@ class Database:
     def get_table(self, table: str, columns: str = "*", plus: str = "") -> list:
         cursor = self.conn.cursor()
         cursor.row_factory = lambda cur, row: {col[0]: row[idx] for idx, col in enumerate(cur.description)}
-        
         return cursor.execute(f"SELECT {columns} FROM {table} {plus}").fetchall()
 
     def get_categories_with_feeds(self) -> list[sqlite3.Row]:
