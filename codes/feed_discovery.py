@@ -259,6 +259,62 @@ class FeedParser(HTMLParser):
                 self.feeds.append(href)
 
 
+class IconParser(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.icons = []
+        self.meta_images = []
+
+    def handle_starttag(self, tag, attrs):
+        attrs = {key.lower(): value for key, value in attrs}
+        if tag.lower() == "link":
+            rel = (attrs.get("rel") or "").lower().split()
+            href = attrs.get("href")
+            if href and any(value in rel for value in ("icon", "shortcut")):
+                # Prefer a standard favicon link over alternate touch icons.
+                priority = 0 if "icon" in rel else 1
+                self.icons.append((priority, href))
+        elif tag.lower() == "meta":
+            key = (attrs.get("property") or attrs.get("name") or attrs.get("itemprop") or "").lower()
+            content = attrs.get("content")
+            if content and key in ("og:image", "twitter:image", "thumbnailurl"):
+                self.meta_images.append(content)
+
+
+def _youtube_host(url: str) -> bool:
+    host = (urlparse(url).hostname or "").lower()
+    return host == "youtu.be" or host == "youtube.com" or host.endswith(".youtube.com")
+
+
+def discover_icon(url: str) -> str | None:
+    """Return a YouTube channel avatar or a site's declared favicon URL."""
+    try:
+        normalized = normalize_input(url)
+        if CHANNEL_ID_RE.match(normalized) or _youtube_host(normalized):
+            channel_id, _ = resolve_channel_id(normalized)
+            page_url = f"https://www.youtube.com/channel/{channel_id}"
+            html = _fetch(page_url)
+            parser = IconParser()
+            parser.feed(html)
+            return parser.meta_images[0] if parser.meta_images else None
+
+        page_url = normalized if "://" in normalized else "https://" + normalized
+        request = Request(page_url, headers={"User-Agent": "FeedRSS/1.0"})
+        with urlopen(request, timeout=15) as response:
+            final_url = response.geturl()
+            charset = response.headers.get_content_charset() or "utf-8"
+            html = response.read().decode(charset, errors="replace")
+        parser = IconParser()
+        parser.feed(html)
+        if not parser.icons:
+            return None
+        _, href = sorted(parser.icons, key=lambda item: item[0])[0]
+        return urljoin(final_url, href)
+    except Exception as exc:
+        print(f"Erro ao obter ícone de {url}: {exc}")
+        return None
+
+
 def discover_feed(url):
     try:
         parsed = urlparse(url if "://" in url else "https://" + url)

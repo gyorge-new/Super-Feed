@@ -17,6 +17,24 @@ ApplicationWindow {
     property bool noreadFilter: false
     property bool starredFilter: false
     property int allUnread: 0
+    property string renameTargetType: ""
+    property string renameTargetId: ""
+    property string deleteTargetType: ""
+    property string deleteTargetId: ""
+    function promptRename(type, id, label) {
+        renameTargetType = type
+        renameTargetId = id
+        renameName.text = label
+        renameDialog.open()
+        renameName.forceActiveFocus()
+        renameName.selectAll()
+    }
+    function promptDelete(type, id, label) {
+        deleteTargetType = type
+        deleteTargetId = id
+        deleteMessage.text = `Excluir ${type === "category" ? "a categoria" : "o feed"} “${label}”?`
+        deleteDialog.open()
+    }
     property var udfunc: [1, 1, [readFilter,noreadFilter,starredFilter]]
     function updateArticlesQML(...parm) {
         let newerParm = [...udfunc]
@@ -88,7 +106,10 @@ ApplicationWindow {
                         ToolButton {
                             ToolTip.text: "Atualizar feeds"
                             ToolTip.visible: hovered
-                            onClicked: reader.refreshAll()
+                            onClicked: {
+                                const error = FeedLabels.refreshAll()
+                                if (error) { operationError.message = error; operationError.open() }
+                            }
                             contentItem: SvgIcon {
                                 svgName: "update.svg"
                                 primaryColor: palette.text
@@ -227,6 +248,22 @@ ApplicationWindow {
                                     color: parent.hovered ? palette.mid : "transparent"
                                 }
                                 onClicked: parent.aberto = !parent.aberto
+                                MouseArea {
+                                    anchors.fill: parent
+                                    acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                    onClicked: function(mouse) {
+                                        if (mouse.button === Qt.LeftButton) {
+                                            parent.parent.aberto = !parent.parent.aberto
+                                        } else if (categoryId !== "") {
+                                            categoryContext.popup(mouse.x, mouse.y)
+                                        }
+                                    }
+                                }
+                            }
+                            Menu {
+                                id: categoryContext
+                                Action { text: "Editar nome"; onTriggered: window.promptRename("category", categoryId, categoryLabel) }
+                                Action { text: "Excluir categoria"; onTriggered: window.promptDelete("category", categoryId, categoryLabel) }
                             }
                             ListView {
                                 id: feedsList
@@ -298,13 +335,31 @@ ApplicationWindow {
                                         id: feedMouse
                                         anchors.fill: parent
                                         hoverEnabled: true
-                                        onClicked: {
+                                        acceptedButtons: Qt.LeftButton | Qt.RightButton
+                                        onClicked: function(mouse) {
+                                            if (mouse.button === Qt.RightButton) {
+                                                feedContext.popup(mouse.x, mouse.y)
+                                                return
+                                            }
                                             categoriesList.selectedCategory = feedsList.parent.categoryIndex
                                             categoriesList.selectedFeed = index
                                             articlesGrid.articleSelected = -1
                                             barState = false
                                             updateArticlesQML("articles.feed_id", `${feedId}`, "manter")
                                         }
+                                    }
+                                    Menu {
+                                        id: feedContext
+                                        Action { text: "Editar nome"; onTriggered: window.promptRename("feed", feedId, feedlabel) }
+                                        Action {
+                                            text: "Mudar categoria"
+                                            onTriggered: {
+                                                feedCategoryTarget = feedId
+                                                feedCategoryChoice = categoryId
+                                                feedCategoryDialog.open()
+                                            }
+                                        }
+                                        Action { text: "Excluir feed"; onTriggered: window.promptDelete("feed", feedId, feedlabel) }
                                     }
                                     Component.onCompleted: {
                                         allUnread += unread
@@ -794,7 +849,7 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 placeholderText: "Notícias, Youtube, etc"
                 inputMethodHints: Qt.ImhUrlCharactersOnly
-                onAccepted: convertButton.clicked()
+                onAccepted: createCategoryButton.clicked()
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -807,9 +862,13 @@ ApplicationWindow {
                 }
                 Button {
                     text: "Criar"
+                    id: createCategoryButton
                     highlighted: true
 
                     onClicked: {
+                        FeedLabels.newCategory(categoryName.text)
+                        categoryName.clear()
+                        categoryDialog.close()
                     }
                 }
             }
@@ -828,11 +887,27 @@ ApplicationWindow {
                 text: "Insira o endereço do site ou canal:"
             }
             TextField {
-                id: categoryName
+                id: feedAddress
                 Layout.fillWidth: true
                 placeholderText: "exemplo.com ou youtube.com/@canalDoETI"
                 inputMethodHints: Qt.ImhUrlCharactersOnly
-                onAccepted: convertButton.clicked()
+                onAccepted: addFeedButton.clicked()
+            }
+            Label { text: "Nome (opcional):" }
+            TextField {
+                id: feedLabelInput
+                Layout.fillWidth: true
+                placeholderText: "Nome exibido na lista"
+                onAccepted: addFeedButton.clicked()
+            }
+            Label { text: "Categoria:" }
+            ComboBox {
+                id: feedCategory
+                Layout.fillWidth: true
+                model: FeedLabels
+                textRole: "categoryLabel"
+                valueRole: "categoryId"
+                currentIndex: count > 0 ? 0 : -1
             }
             RowLayout {
                 Layout.fillWidth: true
@@ -845,10 +920,139 @@ ApplicationWindow {
                 }
                 Button {
                     text: "Adicionar"
+                    id: addFeedButton
                     highlighted: true
 
                     onClicked: {
-
+                        const categoryId = feedCategory.currentValue || ""
+                        const error = FeedLabels.addFeed(feedAddress.text, feedLabelInput.text, categoryId)
+                        if (error) {
+                            operationError.message = error
+                            operationError.open()
+                        } else {
+                            feedAddress.clear()
+                            feedLabelInput.clear()
+                            feedDialog.close()
+                            const error = FeedLabels.refreshAll()
+                            if (error) { operationError.message = error; operationError.open() }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Dialog {
+        id: operationError
+        property alias message: operationErrorText.text
+        title: "SuperFeed"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.Ok
+        Label { id: operationErrorText; padding: 16; wrapMode: Text.Wrap; width: 340 }
+    }
+    Dialog {
+        id: renameDialog
+        title: "Editar nome"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            width: 340
+            spacing: 12
+            Label { text: "Novo nome:" }
+            TextField {
+                id: renameName
+                Layout.fillWidth: true
+                onAccepted: saveRenameButton.clicked()
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: "Cancelar"; onClicked: renameDialog.close() }
+                Button {
+                    id: saveRenameButton
+                    text: "Salvar"
+                    highlighted: true
+                    onClicked: {
+                        if (renameTargetType === "category") FeedLabels.renameCategory(renameTargetId, renameName.text)
+                        else FeedLabels.renameFeed(renameTargetId, renameName.text)
+                        renameDialog.close()
+                    }
+                }
+            }
+        }
+    }
+    Dialog {
+        id: deleteDialog
+        title: "Confirmar exclusão"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            width: 340
+            spacing: 12
+            Label { id: deleteMessage; Layout.fillWidth: true; wrapMode: Text.Wrap }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: "Cancelar"; onClicked: deleteDialog.close() }
+                Button {
+                    text: "Excluir"
+                    highlighted: true
+                    onClicked: {
+                        if (deleteTargetType === "category") FeedLabels.deleteCategory(deleteTargetId)
+                        else FeedLabels.deleteFeed(deleteTargetId)
+                        deleteDialog.close()
+                    }
+                }
+            }
+        }
+    }
+    property string feedCategoryTarget: ""
+    property string feedCategoryChoice: ""
+    Dialog {
+        id: feedCategoryDialog
+        title: "Mudar categoria do feed"
+        modal: true
+        anchors.centerIn: parent
+        standardButtons: Dialog.NoButton
+        onOpened: {
+            noFeedCategory.checked = window.feedCategoryChoice === ""
+            for (let i = 0; i < feedCategorySelector.count; ++i) {
+                if (feedCategorySelector.valueAt(i) === window.feedCategoryChoice) {
+                    feedCategorySelector.currentIndex = i
+                    break
+                }
+            }
+        }
+        contentItem: ColumnLayout {
+            width: 340
+            spacing: 12
+            Label { text: "Escolha a nova categoria:" }
+            ComboBox {
+                id: feedCategorySelector
+                Layout.fillWidth: true
+                model: FeedLabels
+                textRole: "categoryLabel"
+                valueRole: "categoryId"
+                enabled: !noFeedCategory.checked
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                CheckBox { id: noFeedCategory; text: "Sem categoria" }
+                Item { Layout.fillWidth: true }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button { text: "Cancelar"; onClicked: feedCategoryDialog.close() }
+                Button {
+                    text: "Mover"
+                    highlighted: true
+                    onClicked: {
+                        const category = noFeedCategory.checked ? "" : (feedCategorySelector.currentValue || "")
+                        FeedLabels.moveFeedToCategory(window.feedCategoryTarget, category)
+                        feedCategoryDialog.close()
                     }
                 }
             }

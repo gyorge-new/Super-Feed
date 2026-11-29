@@ -67,6 +67,15 @@ class Database:
             (label),
         )
 
+    def rename_category(self, category_id: str, label: str) -> None:
+        self.conn.execute("UPDATE categories SET label = ? WHERE category_id = ?", (label, category_id))
+
+    def delete_feed(self, feed_id: str) -> None:
+        self.conn.execute("DELETE FROM feeds WHERE feed_id = ?", (feed_id,))
+
+    def rename_feed(self, feed_id: str, label: str) -> None:
+        self.conn.execute("UPDATE feeds SET label = ? WHERE feed_id = ?", (label, feed_id))
+
     def upsert_feed(
         self,
         feed_url: str,

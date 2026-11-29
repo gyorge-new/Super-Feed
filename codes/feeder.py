@@ -9,14 +9,19 @@ from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
+from platformdirs import user_data_dir
 
-import db
-import feed_parser
-import media_downloader
+try:
+    from . import db, feed_parser, media_downloader
+except ImportError:  # execução direta: python codes/feeder.py
+    import db
+    import feed_parser
+    import media_downloader
 
 
 TIMEOUT = 20
 SAFE_RE = re.compile(r"[^a-zA-Z0-9._-]+")
+DATA_DIR = Path(user_data_dir("SuperFeed"))
 
 
 def slugify(value: str, max_len: int = 50) -> str:
@@ -182,13 +187,13 @@ def main() -> None:
 
     parser.add_argument(
         "--db",
-        default="rss.db",
+        default=str(DATA_DIR / "rss.db"),
         help="caminho do banco SQLite"
     )
 
     parser.add_argument(
         "--media-dir",
-        default="media",
+        default=str(DATA_DIR / "media"),
         help="pasta onde salvar as imagens"
     )
 
@@ -217,6 +222,7 @@ def main() -> None:
 
     args = parser.parse_args()
 
+    Path(args.db).expanduser().resolve().parent.mkdir(parents=True, exist_ok=True)
     # Nova inicialização do banco através da classe Database.
     database = db.Database(args.db)
 

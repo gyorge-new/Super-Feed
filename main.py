@@ -13,12 +13,17 @@ from PySide6.QtQml import QQmlApplicationEngine
 from datetime import datetime
 import unicodedata
 import re
-from pathlib import Path
+from platformdirs import user_data_dir
 
 from codes.svg_provider import SvgProvider
-from codes.feed_discovery import discover_feed
+from codes.feed_discovery import discover_feed, discover_icon
 from codes.db import Database
 from codes.feeder import process_feed
+
+DATA_DIR = Path(user_data_dir("SuperFeed"))
+DATA_DIR.mkdir(parents=True, exist_ok=True)
+DB_PATH = DATA_DIR / "rss.db"
+MEDIA_DIR = DATA_DIR / "media"
 
 def format_date(iso_date: str, relative: bool = True) -> str:
     date = datetime.fromisoformat(iso_date.replace("Z", "+00:00"))
@@ -120,13 +125,20 @@ class FeedLabels(QAbstractListModel):
     def __init__(self):
         super().__init__()
 
-        with Database("rss.db") as db:
+        with Database(str(DB_PATH)) as db:
             db.init_db()
             rows = db.get_categories_with_feeds()
             unread_rows = db.get_unread_count_by_feed()
 
         self.categories = []
+        self.reload()
 
+    def reload(self):
+        with Database(str(DB_PATH)) as db:
+            rows = db.get_categories_with_feeds()
+            unread_rows = db.get_unread_count_by_feed()
+
+        self.categories = []
         categories = {}
 
         for row in rows:
@@ -150,9 +162,21 @@ class FeedLabels(QAbstractListModel):
             category["feeds"] = FeedModel(category["feeds"],unread_rows)
             self.categories.append(category)
 
+        with Database(str(DB_PATH)) as db:
+            unassigned = db.conn.execute("""
+                SELECT f.feed_id, f.label AS feed_label, f.icon_url
+                FROM feeds f LEFT JOIN feed_mapping fm ON fm.feed_id = f.feed_id
+                WHERE fm.feed_id IS NULL ORDER BY f.label
+            """).fetchall()
+        if unassigned:
+            self.categories.append({
+                "label": "Sem categoria", "category_id": "",
+                "feeds": FeedModel([{"label": r["feed_label"], "icon_url": r["icon_url"], "feed_id": r["feed_id"]} for r in unassigned], unread_rows)
+            })
+
     @Slot(result=int)
     def refreshUnread(self):
-        with Database("rss.db") as db:
+        with Database(str(DB_PATH)) as db:
             unread_rows = db.get_unread_count_by_feed()
 
         unread = {
@@ -179,15 +203,111 @@ class FeedLabels(QAbstractListModel):
 
     @Slot(str)
     def newCategory(self, name):
-        with Database("rss.db") as db:
+        name = name.strip()
+        if not name:
+            return
+        with Database(str(DB_PATH)) as db:
             db.upsert_category(name)
             db.commit()
+        self.beginResetModel()
+        self.reload()
+        self.endResetModel()
+
+    @Slot(str, str, str, result=str)
+    def addFeed(self, address, label, category_id):
+        address = address.strip()
+        if not address:
+            return "Informe o endereço do site ou feed."
+        feed_url = discover_feed(address)
+        if not feed_url:
+            return "Não foi possível encontrar um feed nesse endereço."
+        icon_url = discover_icon(address)
+        try:
+            with Database(str(DB_PATH)) as db:
+                feed_id = db.upsert_feed(feed_url=feed_url, label=label.strip() or address, website=address, icon_url=icon_url)
+                if category_id:
+                    db.map_feed_to_category(feed_id, category_id)
+                db.commit()
+        except Exception as exc:
+            return f"Não foi possível adicionar o feed: {exc}"
+        self.beginResetModel()
+        self.reload()
+        self.endResetModel()
+        return ""
+
+    @Slot(result=str)
+    def refreshAll(self):
+        try:
+            with Database(str(DB_PATH)) as db:
+                db.init_db()
+                import requests
+                session = requests.Session()
+                for feed in db.list_feeds():
+                    process_feed(db, feed, MEDIA_DIR, session, None, False)
+            self.refreshUnread()
+            articles_model.updateArticles("1", "1", [False, False, False])
+        except Exception as exc:
+            return str(exc)
+        return ""
 
     @Slot(str)
     def rmCategory(self, name):
-        with Database("rss.db") as db:
-            db.upsert_category(name)
+        with Database(str(DB_PATH)) as db:
+            db.rm_category(name)
             db.commit()
+        self.beginResetModel()
+        self.reload()
+        self.endResetModel()
+
+    def _reload_labels(self):
+        self.beginResetModel()
+        self.reload()
+        self.endResetModel()
+
+    @Slot(str, str)
+    def renameCategory(self, category_id, name):
+        name = name.strip()
+        if not name:
+            return
+        with Database(str(DB_PATH)) as db:
+            db.rename_category(category_id, name)
+            db.commit()
+        self._reload_labels()
+
+    @Slot(str)
+    def deleteCategory(self, category_id):
+        with Database(str(DB_PATH)) as db:
+            db.conn.execute("DELETE FROM categories WHERE category_id = ?", (category_id,))
+            db.commit()
+        self._reload_labels()
+
+    @Slot(str, str)
+    def renameFeed(self, feed_id, name):
+        name = name.strip()
+        if not name:
+            return
+        with Database(str(DB_PATH)) as db:
+            db.rename_feed(feed_id, name)
+            db.commit()
+        self._reload_labels()
+
+    @Slot(str)
+    def deleteFeed(self, feed_id):
+        with Database(str(DB_PATH)) as db:
+            db.delete_feed(feed_id)
+            db.commit()
+        self._reload_labels()
+        self.refreshUnread()
+        articles_model.updateArticles("1", "1", [False, False, False])
+
+    @Slot(str, str)
+    def moveFeedToCategory(self, feed_id, category_id):
+        with Database(str(DB_PATH)) as db:
+            db.conn.execute("DELETE FROM feed_mapping WHERE feed_id = ?", (feed_id,))
+            if category_id:
+                db.map_feed_to_category(feed_id, category_id)
+            db.commit()
+        self._reload_labels()
 
     def rowCount(self, parent=QModelIndex()):
         return len(self.categories)
@@ -221,7 +341,7 @@ class Articles(QAbstractListModel):
     def __init__(self):
         super().__init__()
 
-        with Database("rss.db") as db:
+        with Database(str(DB_PATH)) as db:
             db.init_db()
             table = db.get_table(
                 table="articles",
@@ -232,7 +352,7 @@ class Articles(QAbstractListModel):
         self.table = table
 
     def update_field(self, article_id, field, value, role):
-        with Database("rss.db") as db:
+        with Database(str(DB_PATH)) as db:
             db.update_value("articles", field, value, "article_id", article_id)
             db.commit()
 
@@ -246,7 +366,7 @@ class Articles(QAbstractListModel):
 
     @Slot(int,str,str)
     def setFeedRead(self, value, columnforfeed, feedid):
-        with Database("rss.db") as db:
+        with Database(str(DB_PATH)) as db:
             db.update_value("articles", "read", value, columnforfeed, feedid)
             db.commit()
 
@@ -283,7 +403,7 @@ class Articles(QAbstractListModel):
         if filtrosRaw[2] == True:
             filtros+="AND articles.starred LIKE 1 "
 
-        with Database("rss.db") as db:
+        with Database(str(DB_PATH)) as db:
             db.init_db()
             table = db.get_table(
                 table="articles",
@@ -337,9 +457,9 @@ class Articles(QAbstractListModel):
             return article["article_id"]
         
         if role == Qt.UserRole + 7:
-            thumb_file = f"media/{slugify(article["label"])}/{article["article_id"]}/0.png"
+            thumb_file = MEDIA_DIR / slugify(article['label']) / article['article_id'] / "0.png"
             if Path(thumb_file).is_file():
-                return thumb_file
+                return str(thumb_file)
             return False
         
         if role == Qt.UserRole + 8:
