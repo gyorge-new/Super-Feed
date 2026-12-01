@@ -124,13 +124,6 @@ class FeedLabels(QAbstractListModel):
 
     def __init__(self):
         super().__init__()
-
-        with Database(str(DB_PATH)) as db:
-            db.init_db()
-            rows = db.get_categories_with_feeds()
-            unread_rows = db.get_unread_count_by_feed()
-
-        self.categories = []
         self.reload()
 
     def reload(self):
@@ -143,11 +136,13 @@ class FeedLabels(QAbstractListModel):
 
         for row in rows:
             category_id = row["category_id"]
+            categoryOpened = row["opened"]
 
             if category_id not in categories:
                 categories[category_id] = {
                     "label": row["category_label"],
                     "category_id": category_id,
+                    "categoryOpened": categoryOpened,
                     "feeds": []
                 }
 
@@ -187,7 +182,6 @@ class FeedLabels(QAbstractListModel):
         allUnread=0
         for f in unread:
             allUnread += unread[f]
-        print(allUnread)
 
         for category in self.categories:
             model = category["feeds"]
@@ -309,6 +303,16 @@ class FeedLabels(QAbstractListModel):
             db.commit()
         self._reload_labels()
 
+    @Slot(bool,str)
+    def setOpened(self,valueBool,categoryId):
+        if valueBool:
+            value=1
+        else:
+            value=0
+        with Database(str(DB_PATH)) as db:
+            db.update_value("categories","opened",value,"category_id",categoryId)
+            db.commit()
+
     def rowCount(self, parent=QModelIndex()):
         return len(self.categories)
 
@@ -317,6 +321,7 @@ class FeedLabels(QAbstractListModel):
             Qt.UserRole + 1: QByteArray(b"categoryLabel"),
             Qt.UserRole + 2: QByteArray(b"categoryId"),
             Qt.UserRole + 3: QByteArray(b"feeds"),
+            Qt.UserRole + 4: QByteArray(b"categoryOpened"),
         }
 
     def data(self, index, role):
@@ -333,6 +338,9 @@ class FeedLabels(QAbstractListModel):
 
         if role == Qt.UserRole + 3:
             return category["feeds"]
+        
+        if role == Qt.UserRole + 4:
+            return category["categoryOpened"]
 
         return None
     

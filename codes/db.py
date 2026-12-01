@@ -384,6 +384,7 @@ class Database:
         query = """
             SELECT
                 c.category_id,
+                c.opened,
                 c.label AS category_label,
                 f.feed_id,
                 f.icon_url,

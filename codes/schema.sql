@@ -20,7 +20,8 @@ PRAGMA foreign_keys = ON;
 
 CREATE TABLE IF NOT EXISTS categories (
     category_id TEXT PRIMARY KEY,          -- uuid4
-    label       TEXT NOT NULL UNIQUE
+    label       TEXT NOT NULL UNIQUE,
+    opened      INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS feeds (

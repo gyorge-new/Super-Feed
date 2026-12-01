@@ -228,7 +228,7 @@ ApplicationWindow {
                         delegate: Column {
                             width: categoriesList.width
                             property int categoryIndex: index
-                            property bool aberto: true
+                            property bool aberto: categoryOpened==1? true : false
                             Button {
                                 width: parent.width
                                 height: 36
@@ -254,6 +254,7 @@ ApplicationWindow {
                                     onClicked: function(mouse) {
                                         if (mouse.button === Qt.LeftButton) {
                                             parent.parent.aberto = !parent.parent.aberto
+                                            FeedLabels.setOpened(parent.parent.aberto,categoryId)
                                         } else if (categoryId !== "") {
                                             categoryContext.popup(mouse.x, mouse.y)
                                         }
@@ -350,7 +351,18 @@ ApplicationWindow {
                                     }
                                     Menu {
                                         id: feedContext
-                                        Action { text: "Editar nome"; onTriggered: window.promptRename("feed", feedId, feedlabel) }
+                                        Action {
+                                            text: "Marcar todos os artigos como lido"
+                                            onTriggered: {
+                                                Articles.setFeedRead(1,"feed_id",feedId)
+                                                updateArticlesQML("manter","manter","manter")
+                                                allUnread = FeedLabels.refreshUnread()
+                                            }
+                                        }
+                                        Action { 
+                                            text: "Editar nome"
+                                            onTriggered: window.promptRename("feed", feedId, feedlabel) 
+                                        }
                                         Action {
                                             text: "Mudar categoria"
                                             onTriggered: {
@@ -359,7 +371,10 @@ ApplicationWindow {
                                                 feedCategoryDialog.open()
                                             }
                                         }
-                                        Action { text: "Excluir feed"; onTriggered: window.promptDelete("feed", feedId, feedlabel) }
+                                        Action {
+                                            text: "Excluir feed"
+                                            onTriggered: window.promptDelete("feed", feedId, feedlabel) 
+                                        }
                                     }
                                     Component.onCompleted: {
                                         allUnread += unread
@@ -883,6 +898,13 @@ ApplicationWindow {
         standardButtons: Dialog.NoButton
         contentItem: ColumnLayout {
             spacing: 12
+            Label { text: "Nome:" }
+            TextField {
+                id: feedLabelInput
+                Layout.fillWidth: true
+                placeholderText: "Nome exibido na lista"
+                onAccepted: addFeedButton.clicked()
+            }
             Label {
                 text: "Insira o endereço do site ou canal:"
             }
@@ -891,13 +913,6 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 placeholderText: "exemplo.com ou youtube.com/@canalDoETI"
                 inputMethodHints: Qt.ImhUrlCharactersOnly
-                onAccepted: addFeedButton.clicked()
-            }
-            Label { text: "Nome (opcional):" }
-            TextField {
-                id: feedLabelInput
-                Layout.fillWidth: true
-                placeholderText: "Nome exibido na lista"
                 onAccepted: addFeedButton.clicked()
             }
             Label { text: "Categoria:" }
@@ -922,19 +937,39 @@ ApplicationWindow {
                     text: "Adicionar"
                     id: addFeedButton
                     highlighted: true
+                    Timer {
+                        id: dalayTimer
+                        interval: 600
+                        repeat: false
+                        onTriggered: {
+                            const error = FeedLabels.refreshAll()
 
+                            if (error) {
+                                operationError.message = error
+                                operationError.open()
+                                feedLabelInput.clear()
+                            } else {
+                                allUnread = FeedLabels.refreshUnread()
+                                operationError.close()
+                            }
+                        }
+                    }
                     onClicked: {
                         const categoryId = feedCategory.currentValue || ""
                         const error = FeedLabels.addFeed(feedAddress.text, feedLabelInput.text, categoryId)
                         if (error) {
                             operationError.message = error
                             operationError.open()
+                            feedLabelInput.clear()
                         } else {
+                            operationError.message = "Atualiznado feeds, aguarde..."
+                            operationError.open()
                             feedAddress.clear()
                             feedLabelInput.clear()
                             feedDialog.close()
-                            const error = FeedLabels.refreshAll()
-                            if (error) { operationError.message = error; operationError.open() }
+                            Qt.callLater(() => {
+                                dalayTimer.start()
+                            })
                         }
                     }
                 }
@@ -947,7 +982,8 @@ ApplicationWindow {
         title: "SuperFeed"
         modal: true
         anchors.centerIn: parent
-        standardButtons: Dialog.Ok
+        standardButtons: Dialog.NoButton
+        width: 372
         Label { id: operationErrorText; padding: 16; wrapMode: Text.Wrap; width: 340 }
     }
     Dialog {
@@ -1002,6 +1038,7 @@ ApplicationWindow {
                     onClicked: {
                         if (deleteTargetType === "category") FeedLabels.deleteCategory(deleteTargetId)
                         else FeedLabels.deleteFeed(deleteTargetId)
+                        allUnread = FeedLabels.refreshUnread()
                         deleteDialog.close()
                     }
                 }

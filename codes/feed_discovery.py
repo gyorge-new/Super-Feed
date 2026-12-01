@@ -289,16 +289,16 @@ def _youtube_host(url: str) -> bool:
 def discover_icon(url: str) -> str | None:
     """Return a YouTube channel avatar or a site's declared favicon URL."""
     try:
-        normalized = normalize_input(url)
-        if CHANNEL_ID_RE.match(normalized) or _youtube_host(normalized):
-            channel_id, _ = resolve_channel_id(normalized)
+        print("DEBUG: feed_discovery linha 292:",url,CHANNEL_ID_RE.match(url),_youtube_host(url))
+        if CHANNEL_ID_RE.match(url) or _youtube_host(url):
+            channel_id, _ = resolve_channel_id(url)
             page_url = f"https://www.youtube.com/channel/{channel_id}"
             html = _fetch(page_url)
             parser = IconParser()
             parser.feed(html)
             return parser.meta_images[0] if parser.meta_images else None
 
-        page_url = normalized if "://" in normalized else "https://" + normalized
+        page_url = url if "://" in url else "https://" + url
         request = Request(page_url, headers={"User-Agent": "FeedRSS/1.0"})
         with urlopen(request, timeout=15) as response:
             final_url = response.geturl()
@@ -307,7 +307,9 @@ def discover_icon(url: str) -> str | None:
         parser = IconParser()
         parser.feed(html)
         if not parser.icons:
-            return None
+            url_base = "/".join(url.split("/")[:3])
+            if url_base:
+                return discover_icon(url_base)
         _, href = sorted(parser.icons, key=lambda item: item[0])[0]
         return urljoin(final_url, href)
     except Exception as exc:
@@ -338,10 +340,12 @@ def discover_feed(url):
             if content_type in (
                 "application/rss+xml",
                 "application/atom+xml",
-                "application/feed+json"
+                "application/feed+json",
+                "application/xml"
             ):
                 return response.geturl()
 
+            print("Tipo de rss: ",url,content_type," Pode não estar registrado no codigo")
             charset = response.headers.get_content_charset() or "utf-8"
             html = response.read().decode(charset, errors="replace")
             final_url = response.geturl()

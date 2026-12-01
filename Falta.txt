@@ -1,6 +1,1 @@
-Botoes de adicionar categoria feed e atualizar feeds
-no botão de feed ele deve ser adicionado junto a uma categoria
-feeds sem categoria devem ir pra uma categoria padrão, categoria imaginaria ja que não vai existir no sql
-
-estado que eu parei no github
-estado local é a implementação do codex (chatgpt)
+Tratamento melhor das medias, tanto pra baixar imagens compativeis e de thumbs não do artigo, quanto na ramoção, atualmente deletar um feed não remove as imagens dele
