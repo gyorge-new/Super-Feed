@@ -9,33 +9,28 @@ from pathlib import Path
 
 import requests
 from bs4 import BeautifulSoup
+from bs4 import MarkupResemblesLocatorWarning
+import warnings
 from platformdirs import user_data_dir
 
 try:
     from . import db, feed_parser, media_downloader
+    from .commun import slugify, DATA_DIR
 except ImportError:  # execução direta: python codes/feeder.py
     import db
     import feed_parser
     import media_downloader
+    from commun import slugify, DATA_DIR
 
 
 TIMEOUT = 20
 SAFE_RE = re.compile(r"[^a-zA-Z0-9._-]+")
-DATA_DIR = Path(user_data_dir("SuperFeed"))
-
-
-def slugify(value: str, max_len: int = 50) -> str:
-    value = unicodedata.normalize("NFKD", value or "")
-    value = value.encode("ascii", "ignore").decode("ascii")
-    value = SAFE_RE.sub("-", value).strip("-")
-
-    return (value[:max_len] or "feed").lower()
-
 
 def html_to_text(html: str | None) -> str | None:
     if not html:
         return None
 
+    warnings.filterwarnings("ignore", category=MarkupResemblesLocatorWarning)
     return BeautifulSoup(html, "html.parser").get_text(
         separator=" ",
         strip=True

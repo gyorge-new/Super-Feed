@@ -16,7 +16,7 @@ ApplicationWindow {
     property bool readFilter: false
     property bool noreadFilter: false
     property bool starredFilter: false
-    property int allUnread: 0
+    property string pendingFeedId: ""
     property string renameTargetType: ""
     property string renameTargetId: ""
     property string deleteTargetType: ""
@@ -104,14 +104,30 @@ ApplicationWindow {
                             }
                         }
                         ToolButton {
+                            property string svgNow: "update.svg"
                             ToolTip.text: "Atualizar feeds"
                             ToolTip.visible: hovered
+                            Timer {
+                                id: updateTimer
+                                interval: 600
+                                repeat: false
+                                onTriggered: {
+                                    const error = FeedLabels.refreshAll()
+                                    if (error) { operationError.message = error; operationError.open() }
+                                    parent.svgNow = "update.svg"
+                                    operationError.close()
+                                }
+                            }
                             onClicked: {
-                                const error = FeedLabels.refreshAll()
-                                if (error) { operationError.message = error; operationError.open() }
+                                operationError.message = "Atualiznado feeds, aguarde..."
+                                operationError.open()
+                                svgNow = "update-loading.svg"
+                                Qt.callLater(() => {
+                                    updateTimer.start()
+                                })
                             }
                             contentItem: SvgIcon {
-                                svgName: "update.svg"
+                                svgName: parent.svgNow
                                 primaryColor: palette.text
                                 secondaryColor: "transparent"
                                 width: parent.width
@@ -125,7 +141,7 @@ ApplicationWindow {
                         Layout.preferredHeight: modelSchema.length * 38
                         interactive: false
                         property var modelSchema: [
-                            { label: "Todos os artigos"+(allUnread > 0 ? " (" + allUnread + ")" : ""), mode: "all" },
+                            { label: "Todos os artigos", mode: "all" },
                             { label: "Favoritos", mode: "starred" }
                         ]
                         model: modelSchema
@@ -143,7 +159,9 @@ ApplicationWindow {
                                 anchors.leftMargin: 12
                                 anchors.rightMargin: 8
                                 Label {
-                                    text: modelData.label
+                                    text: modelData.mode === "all" && FeedLabels.totalUnread > 0
+                                        ? modelData.label + " (" + FeedLabels.totalUnread + ")"
+                                        : modelData.label
                                     Layout.fillWidth: true
                                     elide: Text.ElideRight
                                     color: palette.text
@@ -180,9 +198,8 @@ ApplicationWindow {
                                 Action {
                                     text: "Marcar todos os artigos como lido"
                                     onTriggered: {
-                                        Articles.setFeedRead(1,1,1)
+                                        Articles.markAllRead()
                                         updateArticlesQML("manter","manter","manter")
-                                        allUnread = FeedLabels.refreshUnread()
                                     }
                                 }
                                 delegate: MenuItem {
@@ -233,7 +250,7 @@ ApplicationWindow {
                                 width: parent.width
                                 height: 36
                                 flat: true
-                                text: (categoryLabel || "") + (parent.aberto ? "   ▾" : "   ▸")
+                                text: (categoryLabel || "") + (categoryUnread > 0 ? " (" + categoryUnread + ")" : "") + (parent.aberto ? "   ▾" : "   ▸")
                                 contentItem: Text {
                                     text: parent.text
                                     color: palette.text
@@ -263,8 +280,18 @@ ApplicationWindow {
                             }
                             Menu {
                                 id: categoryContext
-                                Action { text: "Editar nome"; onTriggered: window.promptRename("category", categoryId, categoryLabel) }
-                                Action { text: "Excluir categoria"; onTriggered: window.promptDelete("category", categoryId, categoryLabel) }
+                                Action {
+                                    text: "Marcar como lido"
+                                    onTriggered: Articles.markCategoryRead(categoryId)
+                                }
+                                Action {
+                                    text: "Editar nome"
+                                    onTriggered: window.promptRename("category", categoryId, categoryLabel)
+                                }
+                                Action {
+                                    text: "Excluir categoria"
+                                    onTriggered: window.promptDelete("category", categoryId, categoryLabel)
+                                }
                             }
                             ListView {
                                 id: feedsList
@@ -354,9 +381,8 @@ ApplicationWindow {
                                         Action {
                                             text: "Marcar todos os artigos como lido"
                                             onTriggered: {
-                                                Articles.setFeedRead(1,"feed_id",feedId)
+                                                Articles.markFeedRead(feedId)
                                                 updateArticlesQML("manter","manter","manter")
-                                                allUnread = FeedLabels.refreshUnread()
                                             }
                                         }
                                         Action { 
@@ -376,9 +402,6 @@ ApplicationWindow {
                                             onTriggered: window.promptDelete("feed", feedId, feedlabel) 
                                         }
                                     }
-                                    Component.onCompleted: {
-                                        allUnread += unread
-                                    }
                                 }
                                 Behavior on height {
                                     NumberAnimation { duration: 180; easing.type: Easing.OutCubic }
@@ -397,7 +420,6 @@ ApplicationWindow {
                     id: articlesGrid
                     anchors.topMargin: window.width < 700 ? 10 : 16
                     anchors.leftMargin: window.width < 700 ? 10 : 16
-                    anchors.rightMargin: scroll.width
                     anchors.fill: parent
                     clip: true
                     model: Articles
@@ -418,6 +440,7 @@ ApplicationWindow {
                         required property int index
                         required property int starred
                         required property string url
+                        required property string feed_id
                         width: articlesGrid.cellWidth - 10
                         height: articlesGrid.cellHeight - 10
                         radius: 10
@@ -492,13 +515,13 @@ ApplicationWindow {
                                         articlesGrid.articleSelected = -1
                                     } else {
                                         barState = article_id
-                                        articleBar = [icon_url, title, url, article_id, read, starred]
+                                        articleBar = [icon_url, title, url, article_id, read, starred, feed_id]
                                         articlesGrid.articleSelected = index
                                     }
                                 } else if (mouse.button === Qt.RightButton) {
                                     articleMenu.popup(mouse.x, mouse.y)
                                     barState = article_id
-                                    articleBar = [icon_url, title, url, article_id, read, starred]
+                                    articleBar = [icon_url, title, url, article_id, read, starred, feed_id]
                                     articlesGrid.articleSelected = index
                                 }
                             }
@@ -511,21 +534,18 @@ ApplicationWindow {
                                 text: articleDelegate.read === 0 ? "Marcar como lido" : "Marcar como não lido"
                                 onTriggered: {
                                     Articles.setRead(articleDelegate.article_id, articleDelegate.read === 0)
-                                    allUnread = FeedLabels.refreshUnread()
                                 }
                             }
                             Action {
                                 text: articleDelegate.starred === 0 ? "Adicionar aos favoritos" : "Remover dos favoritos"
                                 onTriggered: {
                                     Articles.setStarred(articleDelegate.article_id, articleDelegate.starred === 0)
-                                    allUnread = FeedLabels.refreshUnread()
                                 }
                             }
                             Action {
                                 text: "Copiar link"
                                 onTriggered: {
                                     Articles.copyLink(articleDelegate.url)
-                                    allUnread = FeedLabels.refreshUnread()
                                 }
                             }
                             delegate: MenuItem {
@@ -777,7 +797,6 @@ ApplicationWindow {
                                 let updated = articleBar.slice()
                                 updated[4] = newState
                                 articleBar = updated
-                                allUnread = FeedLabels.refreshUnread()
                             }
                         }
                     }
@@ -838,7 +857,6 @@ ApplicationWindow {
                             onClicked: {
                                 Qt.openUrlExternally(articleBar[2])
                                 Articles.setRead(articleBar[3], 1)
-                                allUnread = FeedLabels.refreshUnread()
                                 articleBar[3] = 1
                             }
                         }
@@ -942,26 +960,26 @@ ApplicationWindow {
                         interval: 600
                         repeat: false
                         onTriggered: {
-                            const error = FeedLabels.refreshAll()
+                            const error = FeedLabels.refreshFeed(pendingFeedId)
 
                             if (error) {
                                 operationError.message = error
                                 operationError.open()
                                 feedLabelInput.clear()
                             } else {
-                                allUnread = FeedLabels.refreshUnread()
                                 operationError.close()
                             }
                         }
                     }
                     onClicked: {
                         const categoryId = feedCategory.currentValue || ""
-                        const error = FeedLabels.addFeed(feedAddress.text, feedLabelInput.text, categoryId)
-                        if (error) {
-                            operationError.message = error
+                        const result = FeedLabels.addFeed(feedAddress.text, feedLabelInput.text, categoryId)
+                        if (result.error) {
+                            operationError.message = result.error
                             operationError.open()
                             feedLabelInput.clear()
                         } else {
+                            pendingFeedId = result.feed_id
                             operationError.message = "Atualiznado feeds, aguarde..."
                             operationError.open()
                             feedAddress.clear()
@@ -1038,7 +1056,6 @@ ApplicationWindow {
                     onClicked: {
                         if (deleteTargetType === "category") FeedLabels.deleteCategory(deleteTargetId)
                         else FeedLabels.deleteFeed(deleteTargetId)
-                        allUnread = FeedLabels.refreshUnread()
                         deleteDialog.close()
                     }
                 }

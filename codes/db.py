@@ -58,13 +58,16 @@ class Database:
 
         return category_id
     
-    def rm_category(self, label: str):
+    def delete_category(self, category_id: str) -> None:
+        self.conn.execute("DELETE FROM categories WHERE category_id = ?", (category_id,))
+
+    def delete_category_by_label(self, label: str) -> None:
+        self.conn.execute("DELETE FROM categories WHERE label = ?", (label,))
+
+    def set_category_opened(self, category_id: str, opened: bool) -> None:
         self.conn.execute(
-            """
-                DELETE FROM categories
-                WHERE label = ?;
-            """,
-            (label),
+            "UPDATE categories SET opened = ? WHERE category_id = ?",
+            (int(opened), category_id),
         )
 
     def rename_category(self, category_id: str, label: str) -> None:
@@ -72,6 +75,9 @@ class Database:
 
     def delete_feed(self, feed_id: str) -> None:
         self.conn.execute("DELETE FROM feeds WHERE feed_id = ?", (feed_id,))
+
+    def remove_feed_category_mappings(self, feed_id: str) -> None:
+        self.conn.execute("DELETE FROM feed_mapping WHERE feed_id = ?", (feed_id,))
 
     def rename_feed(self, feed_id: str, label: str) -> None:
         self.conn.execute("UPDATE feeds SET label = ? WHERE feed_id = ?", (label, feed_id))
@@ -142,6 +148,17 @@ class Database:
     def list_feeds(self) -> list[sqlite3.Row]:
         return self.conn.execute(
             "SELECT * FROM feeds ORDER BY feed_url"
+        ).fetchall()
+
+    def list_uncategorized_feeds(self) -> list[sqlite3.Row]:
+        return self.conn.execute(
+            """
+            SELECT f.feed_id, f.label AS feed_label, f.icon_url
+            FROM feeds AS f
+            LEFT JOIN feed_mapping AS fm ON fm.feed_id = f.feed_id
+            WHERE fm.feed_id IS NULL
+            ORDER BY f.label
+            """
         ).fetchall()
 
     def mark_feed_success(self, feed_id: str) -> None:
@@ -270,6 +287,42 @@ class Database:
             ),
         )
 
+    def set_article_read(self, article_id: str, is_read: bool) -> None:
+        self.conn.execute(
+            "UPDATE articles SET read = ? WHERE article_id = ?",
+            (int(is_read), article_id),
+        )
+
+    def set_article_starred(self, article_id: str, is_starred: bool) -> None:
+        self.conn.execute(
+            "UPDATE articles SET starred = ? WHERE article_id = ?",
+            (int(is_starred), article_id),
+        )
+
+    def mark_all_articles_read(self) -> None:
+        self.conn.execute("UPDATE articles SET read = 1")
+
+    def mark_feed_articles_read(self, feed_id: str) -> None:
+        self.conn.execute("UPDATE articles SET read = 1 WHERE feed_id = ?", (feed_id,))
+
+    def mark_category_articles_read(self, category_id: str) -> None:
+        self.conn.execute(
+            """
+            UPDATE articles SET read = 1
+            WHERE feed_id IN (
+                SELECT feed_id FROM feed_mapping WHERE category_id = ?
+            )
+            """,
+            (category_id,),
+        )
+
+    def list_category_feed_ids(self, category_id: str) -> set[str]:
+        rows = self.conn.execute(
+            "SELECT feed_id FROM feed_mapping WHERE category_id = ?",
+            (category_id,),
+        ).fetchall()
+        return {row["feed_id"] for row in rows}
+
     def media_already_tracked(
         self,
         article_id: str,
@@ -364,22 +417,42 @@ class Database:
         return cursor.fetchall()
 
     # -----------------------------------------------------------------------
-    # Leitura de feeds
+    # Consultas de artigos, categorias e contadores
     # -----------------------------------------------------------------------
 
-    def get_column(self, table: str, column: str) -> dict:
-        rows = self.conn.execute(
-            f"SELECT {column} FROM {table}"
-        ).fetchall()
+    def list_articles(
+        self,
+        *,
+        feed_id: str | None = None,
+        starred_only: bool = False,
+        unread_only: bool = False,
+        read_only: bool = False,
+    ) -> list[dict]:
+        conditions = []
+        parameters = []
 
-        return {
-            column: [row[column] for row in rows]
-        }
-    
-    def get_table(self, table: str, columns: str = "*", plus: str = "") -> list:
-        cursor = self.conn.cursor()
-        cursor.row_factory = lambda cur, row: {col[0]: row[idx] for idx, col in enumerate(cur.description)}
-        return cursor.execute(f"SELECT {columns} FROM {table} {plus}").fetchall()
+        if feed_id is not None:
+            conditions.append("articles.feed_id = ?")
+            parameters.append(feed_id)
+        if starred_only:
+            conditions.append("articles.starred = 1")
+        if unread_only:
+            conditions.append("articles.read = 0")
+        if read_only:
+            conditions.append("articles.read = 1")
+
+        where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
+        cursor = self.conn.execute(
+            f"""
+            SELECT feeds.label, feeds.icon_url, articles.*
+            FROM articles
+            INNER JOIN feeds ON articles.feed_id = feeds.feed_id
+            {where}
+            ORDER BY published_at DESC
+            """,
+            parameters,
+        )
+        return [dict(row) for row in cursor.fetchall()]
 
     def get_categories_with_feeds(self) -> list[sqlite3.Row]:
         query = """
@@ -400,27 +473,29 @@ class Database:
 
         return self.conn.execute(query).fetchall()
 
-    def get_unread_count_by_feed(self) -> list[sqlite3.Row]:
+    def get_unread_count_by_feed(self, feed_id: str | None = None) -> list[sqlite3.Row]:
         query = """
-            SELECT
-                feed_id,
-                COUNT(*) AS unread_count
+            SELECT feed_id, COUNT(*) AS unread_count
             FROM articles
             WHERE read = 0
-            GROUP BY feed_id
         """
+        if feed_id is not None:
+            query += " AND feed_id = ?"
+            return self.conn.execute(query + " GROUP BY feed_id", (feed_id,)).fetchall()
+        return self.conn.execute(query + " GROUP BY feed_id").fetchall()
 
-        return self.conn.execute(query).fetchall()
-    
-    # -----------------------------------------------------------------------
-    # Interação com banco e interface
-    # -----------------------------------------------------------------------
+    def get_total_unread_count(self) -> int:
+        row = self.conn.execute("SELECT COUNT(*) FROM articles WHERE read = 0").fetchone()
+        return int(row[0])
 
-    def update_value(self, table: str, column: str, value: int, where: str, where_value: str):
-        self.conn.execute(
-                f"UPDATE {table} SET {column} = ? WHERE {where} = ?",
-                (value, where_value)
-            )
+    def count_categories(self) -> int:
+        return int(self.conn.execute("SELECT COUNT(*) FROM categories").fetchone()[0])
+
+    def count_feeds(self) -> int:
+        return int(self.conn.execute("SELECT COUNT(*) FROM feeds").fetchone()[0])
+
+    def count_feed_category_links(self) -> int:
+        return int(self.conn.execute("SELECT COUNT(*) FROM feed_mapping").fetchone()[0])
 
     # -----------------------------------------------------------------------
     # transaction
