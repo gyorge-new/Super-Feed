@@ -169,8 +169,8 @@ class FeedLabels(QAbstractListModel):
                 "feeds": FeedModel([{"label": r["feed_label"], "icon_url": r["icon_url"], "feed_id": r["feed_id"]} for r in unassigned], unread_rows)
             })
 
-    @Slot(result=int)
-    def refreshUnread(self):
+    @Slot(str,str,result=int)
+    def refreshUnread(self,where = 1, like = 1):
         with Database(str(DB_PATH)) as db:
             unread_rows = db.get_unread_count_by_feed()
 

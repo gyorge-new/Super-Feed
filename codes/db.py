@@ -356,6 +356,7 @@ class Database:
             JOIN media
                 ON media.article_id = articles.article_id
             WHERE articles.published_at <= ?
+            AND starred = 0
             """,
             (data_iso,),
         )
