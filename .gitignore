@@ -2,5 +2,6 @@ seed_data.py
 Main_old.qml
 rss.db
 media/
+__pycache__
 .gitignore
 .directory
