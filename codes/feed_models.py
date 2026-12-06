@@ -334,7 +334,7 @@ class FeedLabels(QAbstractListModel):
             return category["feeds"]
         
         if role == Qt.UserRole + 4:
-            return category["categoryOpened"]
+            return category.get("categoryOpened", 1)
 
         if role == Qt.UserRole + 5:
             return category["unread"]

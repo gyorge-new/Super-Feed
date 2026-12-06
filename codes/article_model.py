@@ -114,15 +114,17 @@ class Articles(QAbstractListModel):
 
     @Slot(str, str, list)
     def updateArticles(self, where, like, filtrosRaw):
-
         filter_by_feed = where == "articles.feed_id"
+        filter_by_category = where == "category_id"
         feed_id = like if filter_by_feed else None
+        category_id = like if filter_by_category else None
         starred_only = where == "articles.starred" or filtrosRaw[2]
-        if where not in ("1", "articles.feed_id", "articles.starred"):
+        if where not in ("1", "articles.feed_id", "articles.starred", "category_id"):
             raise ValueError(f"Filtro de artigos não suportado: {where}")
         with Database(str(DB_PATH)) as db:
             table = db.list_articles(
                 feed_id=feed_id,
+                category_id=category_id,
                 starred_only=starred_only,
                 unread_only=bool(filtrosRaw[0]),
                 read_only=bool(filtrosRaw[1]),

@@ -3,5 +3,6 @@ Main_old.qml
 rss.db
 media/
 __pycache__
+teste
 .gitignore
 .directory

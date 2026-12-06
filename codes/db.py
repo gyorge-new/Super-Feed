@@ -424,6 +424,7 @@ class Database:
         self,
         *,
         feed_id: str | None = None,
+        category_id: str | None = None,
         starred_only: bool = False,
         unread_only: bool = False,
         read_only: bool = False,
@@ -434,6 +435,12 @@ class Database:
         if feed_id is not None:
             conditions.append("articles.feed_id = ?")
             parameters.append(feed_id)
+        if category_id is not None:
+            if category_id == '':
+                conditions.append("category_id IS NULL")
+            else:
+                conditions.append("category_id = ?")
+                parameters.append(category_id)
         if starred_only:
             conditions.append("articles.starred = 1")
         if unread_only:
@@ -444,9 +451,16 @@ class Database:
         where = f"WHERE {' AND '.join(conditions)}" if conditions else ""
         cursor = self.conn.execute(
             f"""
-            SELECT feeds.label, feeds.icon_url, articles.*
+            SELECT
+                feeds.label,
+                feeds.icon_url,
+                articles.*,
+                feed_mapping.category_id
             FROM articles
-            INNER JOIN feeds ON articles.feed_id = feeds.feed_id
+            INNER JOIN feeds
+                ON articles.feed_id = feeds.feed_id
+            LEFT JOIN feed_mapping
+                ON feed_mapping.feed_id = articles.feed_id
             {where}
             ORDER BY published_at DESC
             """,

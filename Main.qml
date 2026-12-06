@@ -243,35 +243,58 @@ ApplicationWindow {
                         property int selectedFeed: 0
                         property int itemHeight: 38
                         delegate: Column {
+                            id: categorySpace
                             width: categoriesList.width
                             property int categoryIndex: index
                             property bool aberto: categoryOpened==1? true : false
-                            Button {
+                            Rectangle {
                                 width: parent.width
                                 height: 36
-                                flat: true
-                                text: (categoryLabel || "") + (categoryUnread > 0 ? " (" + categoryUnread + ")" : "") + (parent.aberto ? "   ▾" : "   ▸")
-                                contentItem: Text {
-                                    text: parent.text
-                                    color: palette.text
-                                    font.bold: true
-                                    elide: Text.ElideRight
-                                    verticalAlignment: Text.AlignVCenter
-                                    horizontalAlignment: Text.AlignLeft
-                                    leftPadding: 8
-                                }
-                                background: Rectangle {
-                                    radius: 6
-                                    color: parent.hovered ? palette.mid : "transparent"
-                                }
-                                onClicked: parent.aberto = !parent.aberto
-                                MouseArea {
+                                radius: 6
+                                color: categoriesList.selectedCategory == categoryIndex? 
+                                    categoriesList.selectedFeed == -1? palette.highlight : palette.mid 
+                                    : 
+                                    categoryMouse.containsMouse ? palette.mid : "transparent"
+                                RowLayout {
+                                    Layout.alignment: Qt.AlignLeft
                                     anchors.fill: parent
+                                    spacing: 3
+                                    Text {
+                                        Layout.leftMargin: 8
+                                        text: (categoryLabel || "") + (categoryUnread > 0 ? " (" + categoryUnread + ")" : "")
+                                        color: palette.text
+                                        font.bold: true
+                                        elide: Text.ElideRight
+                                    }
+                                    ToolButton {
+                                        contentItem: Text {
+                                            text: (categorySpace.aberto ? "   ▾" : "   ▸")
+                                            color: palette.text
+                                            font.bold: true
+                                            elide: Text.ElideRight
+                                            verticalAlignment: Text.AlignVCenter
+                                            horizontalAlignment: Text.AlignLeft
+                                        }
+                                        onClicked: {
+                                            categorySpace.aberto = !categorySpace.aberto
+                                            FeedLabels.setOpened(categorySpace.aberto,categoryId)
+                                        }
+                                    }
+                                    Item {
+                                        Layout.fillWidth: true
+                                    }
+                                }
+                                MouseArea {
+                                    id: categoryMouse
+                                    anchors.fill: parent
+                                    z: -1
+                                    hoverEnabled: true
                                     acceptedButtons: Qt.LeftButton | Qt.RightButton
                                     onClicked: function(mouse) {
                                         if (mouse.button === Qt.LeftButton) {
-                                            parent.parent.aberto = !parent.parent.aberto
-                                            FeedLabels.setOpened(parent.parent.aberto,categoryId)
+                                            categoriesList.selectedCategory = categoryIndex
+                                            categoriesList.selectedFeed = -1
+                                            updateArticlesQML("category_id", categoryId, "manter")
                                         } else if (categoryId !== "") {
                                             categoryContext.popup(mouse.x, mouse.y)
                                         }
