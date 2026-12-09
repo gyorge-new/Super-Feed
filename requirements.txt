@@ -1,0 +1,8 @@
+PySide6
+requests
+beautifulsoup4
+platformdirs
+feedparser
+python-dateutil
+Pillow
+

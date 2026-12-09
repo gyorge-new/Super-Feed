@@ -1,0 +1,71 @@
+
+name: Build FeedRSS
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux-x86_64
+            runner: ubuntu-24.04
+            output: dist/main.bin
+
+          - name: Linux-ARM64
+            runner: ubuntu-24.04-arm
+            output: dist/main.bin
+
+          - name: Windows-x86_64
+            runner: windows-2025
+            output: dist/main.exe
+
+          - name: Windows-ARM64
+            runner: windows-11-arm
+            output: dist/main.exe
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install nuitka zstandard
+
+      - name: Compile
+        run: |
+          python -m nuitka \
+            --mode=onefile \
+            --enable-plugin=pyside6 \
+            --include-qt-plugins=qml \
+            --include-data-files=Main.qml=Main.qml \
+            --include-data-files=SvgIcon.qml=SvgIcon.qml \
+            --include-data-dir=codes=codes \
+            --include-data-dir=icons=icons \
+            --output-dir=dist \
+            main.py
+        shell: bash
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: FeedRSS-${{ matrix.name }}
+          path: ${{ matrix.output }}
+          if-no-files-found: error
