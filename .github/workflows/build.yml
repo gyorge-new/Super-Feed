@@ -54,11 +54,6 @@ jobs:
           python -m nuitka \
             --mode=onefile \
             --enable-plugin=pyside6 \
-            --include-qt-plugins=qml \
-            --include-data-files=Main.qml=Main.qml \
-            --include-data-files=SvgIcon.qml=SvgIcon.qml \
-            --include-data-dir=codes=codes \
-            --include-data-dir=icons=icons \
             --output-dir=dist \
             main.py
         shell: bash
