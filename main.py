@@ -13,7 +13,7 @@ from codes.svg_provider import SvgProvider
 import threading
 import time
 
-def iniciar_agendamento(minha_funcao: function):
+def iniciar_agendamento(minha_funcao):
     def loop():
         while True:
             time.sleep(15 * 60)
