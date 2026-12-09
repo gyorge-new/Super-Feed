@@ -1,1 +1,1 @@
-Tratamento melhor das medias, tanto pra baixar imagens compativeis e de thumbs não do artigo, quanto na ramoção, atualmente deletar um feed não remove as imagens dele
+REMOVER MEDIAS QUANDO UM FEED FOR REMOVIDO E RENOMEAR MEDIA QUANDO FEED FOR RENOMEADO

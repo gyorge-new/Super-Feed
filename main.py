@@ -10,6 +10,27 @@ from codes.feed_models import FeedLabels
 from codes.svg_provider import SvgProvider
 
 
+import threading
+import time
+
+def iniciar_agendamento(minha_funcao: function):
+    def loop():
+        while True:
+            time.sleep(15 * 60)
+            try:
+                minha_funcao()
+                print("ATUALIZANDO FEEDS")
+            except Exception as e:
+                print(f"Erro na tarefa: {e}")
+
+
+    thread = threading.Thread(target=loop, daemon=True)
+    thread.start()
+
+    return thread
+
+
+
 def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName("SuperFeed")
@@ -19,6 +40,8 @@ def main() -> int:
     articles_model = Articles()
     feed_labels.set_articles_model(articles_model)
 
+    iniciar_agendamento(feed_labels._refresh_feeds)
+    
     engine.rootContext().setContextProperty("FeedLabels", feed_labels)
     engine.rootContext().setContextProperty("Articles", articles_model)
     engine.addImageProvider("svg", SvgProvider())

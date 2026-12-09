@@ -554,6 +554,14 @@ ApplicationWindow {
                             padding: 5
                             popupType: Popup.Item
                             Action {
+                                text: "Abrir no navegador"
+                                onTriggered: {
+                                    Qt.openUrlExternally(articleDelegate.url)
+                                    Articles.setRead(articleDelegate.article_id, 1)
+                                    articleDelegate.article_id = 1
+                                }
+                            }
+                            Action {
                                 text: articleDelegate.read === 0 ? "Marcar como lido" : "Marcar como não lido"
                                 onTriggered: {
                                     Articles.setRead(articleDelegate.article_id, articleDelegate.read === 0)
