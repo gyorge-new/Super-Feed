@@ -51,12 +51,7 @@ jobs:
 
       - name: Compile
         run: |
-          python -m nuitka \
-            --mode=onefile \
-            --enable-plugin=pyside6 \
-            --assume-yes-for-downloads \
-            --output-dir=dist \
-            main.py
+          python -m nuitka     --mode=onefile     --enable-plugin=pyside6     --include-qt-plugins=qml     --include-data-files=Main.qml=Main.qml     --include-data-files=SvgIcon.qml=SvgIcon.qml     --include-data-dir=icons=icons     --include-data-dir=codes=codes     --output-dir=dist     --noinclude-dlls=*.cpp.o     --noinclude-dlls=*.qsb     main.py
         shell: bash
 
       - name: Upload
