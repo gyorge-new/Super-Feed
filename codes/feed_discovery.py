@@ -317,6 +317,53 @@ def discover_icon(url: str) -> str | None:
         return None
 
 
+class _FaviconParser(HTMLParser):
+    """Coleta <link rel="icon"> do <head>, priorizando PNGs maiores."""
+
+    def __init__(self):
+        super().__init__()
+        self.icons: list[tuple[int, int, str]] = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag.lower() != "link":
+            return
+
+        attrs = {key.lower(): value for key, value in attrs}
+        rel = (attrs.get("rel") or "").lower().split()
+        href = attrs.get("href")
+
+        if not href or not any(value in ("icon", "apple-touch-icon") for value in rel):
+            return
+
+        sizes = attrs.get("sizes") or ""
+        try:
+            size = max(int(part.split("x")[0]) for part in sizes.split() if "x" in part)
+        except ValueError:
+            size = 0
+
+        # <link rel="icon"> (PNG) antes de <link rel="shortcut icon"> (ICO)
+        priority = 1 if "shortcut" in rel else 0
+        self.icons.append((priority, size, href))
+
+
+def discover_youtube_favicon() -> str | None:
+    """Retorna o favicon declarado no <head> da página inicial do YouTube."""
+    page_url = "https://www.youtube.com/"
+    try:
+        html = _fetch(page_url)
+        parser = _FaviconParser()
+        parser.feed(html)
+        if not parser.icons:
+            return None
+        priority, _, href = sorted(
+            parser.icons, key=lambda item: (item[0], -item[1])
+        )[0]
+        return urljoin(page_url, href)
+    except Exception as exc:
+        print(f"Erro ao obter favicon do YouTube: {exc}")
+        return None
+
+
 def discover_feed(url):
     try:
         parsed = urlparse(url if "://" in url else "https://" + url)

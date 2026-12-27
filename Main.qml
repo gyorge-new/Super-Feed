@@ -104,6 +104,18 @@ ApplicationWindow {
                             }
                         }
                         ToolButton {
+                            ToolTip.text: "Adicionar Video Único"
+                            ToolTip.visible: hovered
+                            onClicked: youtubeVideoDialog.open()
+                            contentItem: SvgIcon {
+                                svgName: "youtube.svg"
+                                primaryColor: palette.text
+                                secondaryColor: "transparent"
+                                width: parent.width
+                                height: parent.height
+                            }
+                        }
+                        ToolButton {
                             property string svgNow: "update.svg"
                             ToolTip.text: "Atualizar feeds"
                             ToolTip.visible: hovered
@@ -558,7 +570,7 @@ ApplicationWindow {
                                 onTriggered: {
                                     Qt.openUrlExternally(articleDelegate.url)
                                     Articles.setRead(articleDelegate.article_id, 1)
-                                    articleDelegate.article_id = 1
+                                    articleDelegate.read = 1
                                 }
                             }
                             Action {
@@ -888,7 +900,7 @@ ApplicationWindow {
                             onClicked: {
                                 Qt.openUrlExternally(articleBar[2])
                                 Articles.setRead(articleBar[3], 1)
-                                articleBar[3] = 1
+                                articleBar[4] = 1
                             }
                         }
                     }
@@ -1019,6 +1031,59 @@ ApplicationWindow {
                             Qt.callLater(() => {
                                 dalayTimer.start()
                             })
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Dialog {
+        id: youtubeVideoDialog
+        title: "Adicionar vídeo do YouTube"
+        modal: true
+        anchors.centerIn: parent
+        width: 420
+        standardButtons: Dialog.NoButton
+        contentItem: ColumnLayout {
+            spacing: 12
+            Label { text: "Link do vídeo:" }
+            TextField {
+                id: youtubeVideoAddress
+                Layout.fillWidth: true
+                placeholderText: "youtube.com/watch?v=... ou youtu.be/..."
+                inputMethodHints: Qt.ImhUrlCharactersOnly
+                onAccepted: addYoutubeVideoButton.clicked()
+            }
+            Label {
+                id: youtubeVideoError
+                Layout.fillWidth: true
+                visible: text !== ""
+                wrapMode: Text.Wrap
+                color: "red"
+                text: ""
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                Item { Layout.fillWidth: true }
+                Button {
+                    text: "Cancelar"
+                    onClicked: {
+                        youtubeVideoError.text = ""
+                        youtubeVideoDialog.close()
+                    }
+                }
+                Button {
+                    id: addYoutubeVideoButton
+                    text: "Adicionar"
+                    highlighted: true
+                    onClicked: {
+                        youtubeVideoError.text = ""
+                        const result = FeedLabels.addYoutubeVideo(youtubeVideoAddress.text)
+                        if (result.error) {
+                            youtubeVideoError.text = result.error
+                        } else {
+                            youtubeVideoAddress.clear()
+                            youtubeVideoDialog.close()
                         }
                     }
                 }

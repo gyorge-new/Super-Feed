@@ -16,11 +16,13 @@ from platformdirs import user_data_dir
 try:
     from . import db, feed_parser, media_downloader
     from .commun import slugify, DATA_DIR
+    from .youtube_oembed import YOUTUBE_FEED_ID
 except ImportError:  # execução direta: python codes/feeder.py
     import db
     import feed_parser
     import media_downloader
     from commun import slugify, DATA_DIR
+    from youtube_oembed import YOUTUBE_FEED_ID
 
 
 TIMEOUT = 20
@@ -59,6 +61,10 @@ def process_feed(
 
     feed_id = feed_row["feed_id"]
     feed_url = feed_row["feed_url"]
+
+    # Feed sintético de vídeos avulsos: não possui URL de RSS.
+    if feed_id == YOUTUBE_FEED_ID:
+        return
 
     print(f"\n[feed] {feed_row['label'] or feed_id} -> {feed_url}")
 

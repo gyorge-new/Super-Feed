@@ -287,6 +287,12 @@ class Database:
             ),
         )
 
+    def set_article_feed(self, article_id: str, feed_id: str) -> None:
+        self.conn.execute(
+            "UPDATE articles SET feed_id = ? WHERE article_id = ?",
+            (feed_id, article_id),
+        )
+
     def set_article_read(self, article_id: str, is_read: bool) -> None:
         self.conn.execute(
             "UPDATE articles SET read = ? WHERE article_id = ?",

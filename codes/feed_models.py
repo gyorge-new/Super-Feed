@@ -6,6 +6,7 @@ from codes.commun import DB_PATH, MEDIA_DIR
 from codes.db import Database
 from codes.feed_discovery import discover_feed, discover_icon
 from codes.feeder import process_feed
+from codes.youtube_oembed import add_youtube_video
 
 class FeedModel(QAbstractListModel):
 
@@ -106,7 +107,7 @@ class FeedLabels(QAbstractListModel):
 
     def _refresh_articles(self):
         if self.articles_model is not None:
-            self.articles_model.updateArticles("1", "1", [False, False, False])
+            self.articles_model.updateArticles(*self.articles_model.modelDefault)
 
     def reload(self):
         with Database(str(DB_PATH)) as db:
@@ -215,6 +216,23 @@ class FeedLabels(QAbstractListModel):
             return {"error": f"Não foi possível adicionar o feed: {exc}", "feed_id": ""}
         self._reload_labels()
         return {"error": "", "feed_id": feed_id}
+
+    @Slot(str, result="QVariantMap")
+    def addYoutubeVideo(self, address):
+        address = address.strip()
+        if not address:
+            return {"error": "Informe o link do vídeo do YouTube.", "article_id": ""}
+
+        try:
+            with Database(str(DB_PATH)) as db:
+                article_id = add_youtube_video(db, address, MEDIA_DIR)
+        except (ValueError, RuntimeError, OSError, requests.RequestException) as exc:
+            return {"error": str(exc), "article_id": ""}
+
+        self._reload_labels()
+        self._refresh_all_unread()
+        self._refresh_articles()
+        return {"error": "", "article_id": article_id}
 
     def _refresh_feeds(self, feed_id=None):
         try:

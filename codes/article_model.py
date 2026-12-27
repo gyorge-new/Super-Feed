@@ -112,6 +112,7 @@ class Articles(QAbstractListModel):
     def copyLink(self, url):
         QApplication.clipboard().setText(url)
 
+    modelDefault = ["1", "1", [False, False, False]]
     @Slot(str, str, list)
     def updateArticles(self, where, like, filtrosRaw):
         filter_by_feed = where == "articles.feed_id"
@@ -133,6 +134,7 @@ class Articles(QAbstractListModel):
         self.beginResetModel()
         self.table = table
         self.endResetModel()
+        self.modelDefault = [where, like, filtrosRaw]
 
     def rowCount(self, parent=QModelIndex()):
         return len(self.table)
