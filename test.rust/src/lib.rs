@@ -1,4 +1,5 @@
 //! Lógica do SuperFeed em Rust, organizada espelhando o pacote `codes/` do Python.
+pub mod app_bridge;
 pub mod article_model;
 pub mod bridge;
 pub mod commun;
