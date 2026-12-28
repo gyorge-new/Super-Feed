@@ -1,5 +1,4 @@
-
-name: Build FeedRSS
+name: Build FeedRSS (Rust)
 
 on:
   workflow_dispatch:
@@ -18,19 +17,27 @@ jobs:
         include:
           - name: Linux-x86_64
             runner: ubuntu-24.04
-            output: dist/main.bin
+            qt_host: linux
+            qt_arch: linux_gcc_64
+            rust_target: x86_64-unknown-linux-gnu
 
           - name: Linux-ARM64
             runner: ubuntu-24.04-arm
-            output: dist/main.bin
+            qt_host: linux
+            qt_arch: linux_arm64
+            rust_target: aarch64-unknown-linux-gnu
 
           - name: Windows-x86_64
             runner: windows-2025
-            output: dist/main.exe
+            qt_host: windows
+            qt_arch: win64_msvc2022_64
+            rust_target: x86_64-pc-windows-msvc
 
           - name: Windows-ARM64
             runner: windows-11-arm
-            output: dist/main.exe
+            qt_host: windows
+            qt_arch: win64_msvc2022_arm64_cross_compiled
+            rust_target: aarch64-pc-windows-msvc
 
     runs-on: ${{ matrix.runner }}
 
@@ -38,25 +45,66 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Setup Python
-        uses: actions/setup-python@v5
+      - name: Install Qt 6 (com QtSvg e QtQuick.Effects)
+        id: qt
+        uses: jurplel/install-qt-action@v4
         with:
-          python-version: '3.13'
+          version: '6.8.3'
+          host: ${{ matrix.qt_host }}
+          target: 'desktop'
+          arch: ${{ matrix.qt_arch }}
+          modules: 'qtsvg'
+          cache: true
 
-      - name: Install dependencies
+      - name: Install Linux link dependencies
+        if: runner.os == 'Linux'
         run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements.txt
-          pip install nuitka zstandard
+          sudo apt-get update
+          sudo apt-get install -y \
+            libfontconfig1-dev libfreetype6-dev libglib2.0-dev libdbus-1-dev \
+            libx11-dev libx11-xcb-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-xkb-dev libxcb-cursor-dev libxcb-glx0-dev \
+            libxcb-keysyms1-dev libxcb-image0-dev libxcb-shape0-dev \
+            libxcb-randr0-dev libxcb-render-util0-dev libxcb-icccm4-dev \
+            libegl-dev libgl-dev patchelf
 
-      - name: Compile
-        run: |
-          python -m nuitka     --mode=onefile     --enable-plugin=pyside6     --include-qt-plugins=qml     --include-data-files=Main.qml=Main.qml     --include-data-files=SvgIcon.qml=SvgIcon.qml     --include-data-dir=icons=icons     --include-data-dir=codes=codes     --output-dir=dist     --noinclude-dlls=*.cpp.o     --noinclude-dlls=*.qsb  --assume-yes-for-downloads main.py 
+      - name: Setup MSVC
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_target }}
+
+      - name: Compile (Rust + ponte Qt)
+        working-directory: test.rust
+        env:
+          QTDIR: ${{ steps.qt.outputs.qt-root-dir }}
+        run: cargo build --release --target ${{ matrix.rust_target }}
+
+      - name: Package
         shell: bash
+        run: |
+          set -euo pipefail
+          BIN="test.rust/target/${{ matrix.rust_target }}/release"
+          mkdir -p dist
+          if [[ "${{ runner.os }}" == "Windows" ]]; then
+            cp "$BIN/superfeed.exe" "$BIN/feeder.exe" dist/
+            "$QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations \
+              --qmldir test.rust dist/superfeed.exe
+            "$QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations \
+              dist/feeder.exe
+          else
+            cp "$BIN/superfeed" "$BIN/feeder" dist/
+          fi
+          cp Main.qml SvgIcon.qml dist/
+          cp -r icons dist/
+          ls -la dist
 
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
           name: FeedRSS-${{ matrix.name }}
-          path: ${{ matrix.output }}
+          path: dist
           if-no-files-found: error

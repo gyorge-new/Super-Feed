@@ -1,0 +1,33 @@
+[package]
+name = "superfeed"
+version = "1.0.0"
+edition = "2021"
+description = "Leitor de feeds RSS/Atom com interface QML (versão Rust)"
+license = "GPL-3.0"
+default-run = "superfeed"
+
+[[bin]]
+name = "superfeed"
+path = "src/main.rs"
+
+[[bin]]
+name = "feeder"
+path = "src/bin/feeder.rs"
+
+[dependencies]
+chrono = "0.4"
+dirs = "5"
+encoding_rs = "0.8"
+html-escape = "0.2"
+image = "0.25"
+quick-xml = "0.41"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "charset", "json"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde_json = "1"
+unicode-normalization = "0.1"
+url = "2"
+uuid = { version = "1", features = ["v4", "v5"] }
+
+[build-dependencies]
+cc = "1"
