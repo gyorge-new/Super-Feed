@@ -25,6 +25,9 @@ fn main() {
     if target_env == "msvc" {
         cc_build.flag("/EHsc");
         cc_build.flag("/Zc:__cplusplus");
+        // Obrigatório pelo Qt 6 no MSVC (Q_STATIC_ASSERT em qcompilerdetection.h).
+        cc_build.flag("/permissive-");
+        cc_build.flag("/utf-8");
     } else if target_os != "windows" {
         cc_build.flag("-fPIC");
     }

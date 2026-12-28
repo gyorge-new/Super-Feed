@@ -31,12 +31,14 @@ jobs:
             runner: windows-2025
             qt_host: windows
             qt_arch: win64_msvc2022_64
+            msvc_arch: x64
             rust_target: x86_64-pc-windows-msvc
 
           - name: Windows-ARM64
             runner: windows-11-arm
             qt_host: windows_arm64
             qt_arch: win64_msvc2022_arm64
+            msvc_arch: arm64
             rust_target: aarch64-pc-windows-msvc
 
     runs-on: ${{ matrix.runner }}
@@ -70,6 +72,8 @@ jobs:
       - name: Setup MSVC
         if: runner.os == 'Windows'
         uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: ${{ matrix.msvc_arch }}
 
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@stable
@@ -89,10 +93,11 @@ jobs:
           BIN="test.rust/target/${{ matrix.rust_target }}/release"
           mkdir -p dist
           if [[ "${{ runner.os }}" == "Windows" ]]; then
+            QT_BIN="${QT_ROOT_DIR//\\//}/bin"
             cp "$BIN/superfeed.exe" "$BIN/feeder.exe" dist/
-            "$QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations \
+            "$QT_BIN/windeployqt.exe" --release --no-translations \
               --qmldir test.rust dist/superfeed.exe
-            "$QT_ROOT_DIR/bin/windeployqt.exe" --release --no-translations \
+            "$QT_BIN/windeployqt.exe" --release --no-translations \
               dist/feeder.exe
           else
             cp "$BIN/superfeed" "$BIN/feeder" dist/
